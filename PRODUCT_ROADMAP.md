@@ -1,6 +1,6 @@
 # Mise product roadmap
 
-Last reviewed: October 31, 2026
+Last reviewed: November 5, 2026
 
 This file is the source of truth for Mise's implementation order. Add new ideas here when they come up, even when work temporarily moves to another feature. Moving an item does not remove it from the roadmap; record the reason in the decision log.
 
@@ -34,6 +34,7 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 - [x] Add recovery actions to grocery empty/filter states, Escape/outside-click behavior to working menus, and 44px mobile grocery controls.
 - [x] Clear household “New” grocery indicators immediately when the underlying remote item is deleted.
 - [x] Preserve the open in-memory kitchen when connectivity drops and deterministically rebase offline additions, edits, deletions, and remote deletions on reconnect.
+- [x] Complete the focused My Kitchen and Grocery List accessibility pass: named filter groups, exposed selection state, dialog semantics, Escape dismissal with focus return, visible keyboard focus, and 44px mobile targets.
 - [ ] Validate the complete signed-in two-member flow end to end, including delayed Undo, offline recovery, and realtime changes from the other member.
 
 Meal Planner 2.1 remains intentionally deferred until this lower-friction kitchen model is validated.
@@ -157,6 +158,7 @@ These can be reconsidered only when the free-tier limits or beta feedback justif
 
 ## Decision log
 
+- **November 5, 2026:** The shared-kitchen reliability suite passed concurrent-addition, offline-rebase, delayed-Undo, and per-member grocery-read-state scenarios. My Kitchen and Grocery List now expose filter state to assistive technology, return focus after closing the grocery editor, and keep every mobile working control at least 44px. A simultaneous signed two-account browser session is still required before closing the final two-member validation item; physical barcode testing remains deferred.
 - **October 31, 2026:** Offline reconciliation now treats the open kitchen as the newest local source instead of reloading a possibly stale cache when connectivity drops. On reconnect, unchanged local rows respect remote deletion, independent additions merge, and genuine offline edits remain recoverable. Automated coverage is complete; a real-device offline/reconnection run remains the final shared-kitchen gate.
 - **October 28, 2026:** Signed-in two-member validation confirmed realtime grocery, inventory, Undo, and storage-area synchronization. Follow-up fixes now remove deleted rows from the visible “New” state immediately and finish catalog backfill for migration-era ingredient metadata without overriding explicit modern choices. Offline recovery remains the outstanding shared-kitchen gate.
 - **October 25, 2026:** Mise separated food identity from physical storage and freshness. My Kitchen is now location-first, household locations are customizable, and profile-specific freshness keeps bread date-aware while spices and dry grains remain intentionally date-free. Receipt refinement and Meal Planner 2.1 remain deferred.
