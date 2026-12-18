@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, CheckCircle2, Leaf, LockKeyhole, Mail, Sparkles } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Leaf, LockKeyhole, Mail, Sparkles } from 'lucide-react'
 import { supabase } from './supabase'
 
 export default function AuthScreen({ onDemo }: { onDemo: () => void }) {
@@ -7,6 +7,7 @@ export default function AuthScreen({ onDemo }: { onDemo: () => void }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
   const [loading, setLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null)
@@ -25,6 +26,9 @@ export default function AuthScreen({ onDemo }: { onDemo: () => void }) {
       return
     }
     if (mode === 'signup' && !result.data.session) {
+      setPassword('')
+      setVisible(false)
+      setMode('signin')
       setMessage({ type: 'success', text: 'Check your email to confirm your account, then come back to sign in.' })
     }
   }
@@ -66,20 +70,23 @@ export default function AuthScreen({ onDemo }: { onDemo: () => void }) {
     </section>
     <section className="auth-form-wrap">
       <form className="auth-form" onSubmit={submit}>
-        <span className="eyebrow">Welcome to Mise</span>
-        <h2>{mode === 'signin' ? 'Come back to your kitchen' : 'Create your kitchen'}</h2>
-        <p>{mode === 'signin' ? 'Sign in to continue where you left off.' : 'Start with a private kitchen you can access anywhere.'}</p>
+        <h2>{mode === 'signin' ? 'Sign in to Mise' : 'Create your kitchen'}</h2>
+        <p>{mode === 'signin' ? 'Pick up where you left off in your kitchen.' : 'Start with a private kitchen you can access anywhere.'}</p>
         <button className="google-button" type="button" onClick={signInWithGoogle} disabled={oauthLoading || loading}><span aria-hidden="true">G</span>{oauthLoading ? 'Opening Google…' : 'Continue with Google'}</button>
         <div className="auth-divider"><span>or continue with email</span></div>
-        {mode === 'signup' && <label>Your name<div><Sparkles /><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Gourav" autoComplete="name" /></div></label>}
+        {mode === 'signup' && <label>Your name<div><Sparkles /><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" autoComplete="name" /></div></label>}
         <label>Email address<div><Mail /><input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" /></div></label>
-        <label>Password<div><LockKeyhole /><input required minLength={6} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} /></div></label>
-        {mode === 'signin' && <button className="forgot-button" type="button" onClick={resetPassword} disabled={loading}>Forgot password?</button>}
-        {message && <div className={`auth-message ${message.type}`}>{message.text}</div>}
-        <button className="auth-submit" disabled={loading}>{loading ? 'One moment…' : mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight /></button>
-        <button className="auth-switch" type="button" onClick={() => { setMode((current) => current === 'signin' ? 'signup' : 'signin'); setMessage(null) }}>{mode === 'signin' ? 'New to Mise? Create an account' : 'Already have an account? Sign in'}</button>
+        <div className="password-field"><label htmlFor="auth-password">Password</label><div><LockKeyhole /><input required id="auth-password" minLength={6} type={visible ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+          <button type="button" onClick={() => setVisible(current => !current)} aria-label={visible ? 'Hide password' : 'Show password'}>
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        </div></div>
+        {mode === 'signin' && <button className="forgot-button" type="button" onClick={resetPassword} disabled={loading || oauthLoading}>Forgot password?</button>}
+        {message && <div role="status" className={`auth-message ${message.type}`}>{message.text}</div>}
+        <button className="auth-submit" disabled={loading || oauthLoading}>{loading ? 'One moment…' : mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight /></button>
+        <button className="auth-switch" type="button" disabled={loading || oauthLoading} onClick={() => { setVisible(false); setMode((current) => current === 'signin' ? 'signup' : 'signin'); setMessage(null) }}>{mode === 'signin' ? 'New to Mise? Create an account' : 'Already have an account? Sign in'}</button>
         <div className="auth-divider"><span>or</span></div>
-        <button className="demo-button" type="button" onClick={onDemo}>Continue with a local demo</button>
+        <button className="demo-button" disabled={loading || oauthLoading} type="button" onClick={onDemo}>Continue with a local demo</button>
         <small>Demo data stays only in this browser and will not sync.</small>
       </form>
     </section>

@@ -1,0 +1,326 @@
+/* Shared control sizes, dialog surfaces and responsive layouts */
+:root { --secondary-ink: #536459; --control-height: 44px; }
+body:has(dialog[open]) { overflow: hidden; }
+button, input, select, textarea { scroll-margin-block: 90px 115px; }
+button:disabled { cursor: default; }
+:is(input, textarea, select):focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+button:not(:disabled):active { opacity: .8; }
+.page { padding-top: 32px; }
+.page-title, .kitchen-page .page-title { align-items: center; gap: 16px; margin-bottom: 24px; }
+.inner-page .page-title h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; }
+.page-title > div:first-child { min-width: 0; }
+.page-title :is(.primary-button, .secondary-button), .submit-button {
+  min-height: var(--control-height);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.title-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inner-page .panel { box-shadow: none; }
+.eyebrow, .modal label, .auth-form label, .preference-options legend {
+  font-size: 13px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--secondary-ink);
+}
+.inner-page :is(.empty, .empty-state) p, .settings-copy, .settings-card-head p,
+.modal-head p, .modal-intro, .sheet-body > p, .auth-form > p {
+  color: var(--secondary-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+dialog.modal-backdrop {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+  grid-template-rows: minmax(0, 1fr);
+}
+dialog.modal-backdrop:not([open]) { display: none; }
+dialog.modal-backdrop::backdrop { background: rgb(18 36 27 / 54%); }
+dialog.modal-backdrop > * {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scroll-padding-block: 70px 12px;
+}
+.modal-head {
+  position: sticky;
+  top: -1px;
+  z-index: 4;
+  gap: 12px;
+  align-items: flex-start;
+  padding-block: 10px;
+  margin-bottom: 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+dialog .modal:has(> .modal-head) { padding-top: 0; }
+.modal-head h2 { font-size: 24px; line-height: 1.16; }
+.modal-head > button, .sheet-close, .serving-control button {
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+}
+.modal-head > button:hover, .sheet-close:hover { background: var(--light-green); }
+.modal :is(input, select, textarea), .settings-card :is(input, select, textarea),
+.grocery-add textarea, .toolbar input, .auth-form input {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  letter-spacing: normal;
+  font-weight: 400;
+  text-transform: none;
+}
+.modal :is(input:not([type=checkbox],[type=radio]), select), .modal .secondary-button,
+.modal .submit-button, .food-type-options button, .copy-day-options button,
+.preference-options button, .settings-card button, .recipe-filters button, .recipe-sort select {
+  min-height: var(--control-height);
+}
+.modal :is(label, .unit-picker, .form-row > *, .ingredient-list > *) { min-width: 0; }
+.modal .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modal .submit-button { font-size: 14px; }
+.modal button:focus-visible, .settings-card button:focus-visible { outline-offset: -3px; }
+.modal .icon-picker button { min-height: 48px; }
+.modal .icon-picker button small { letter-spacing: 0; text-transform: none; }
+.sheet-body h2 { font-size: 26px; }
+.sheet-body :is(.ingredient-list, .sheet-stats, .serving-control) { font-size: 14px; }
+.sheet-body .recipe-owner-actions { flex-wrap: wrap; }
+.sheet-body .recipe-owner-actions button { min-height: 40px; }
+
+/* Account */
+.auth-page { grid-template-columns: minmax(0, 1fr) minmax(400px, 1.1fr); }
+.auth-copy h1 { font-size: clamp(34px, 4.2vw, 62px); }
+.auth-form h2 { margin-top: 0; }
+.auth-form label { margin-block: 14px 7px; }
+.auth-form .password-field > div { grid-template-columns: 22px minmax(0, 1fr) 44px; padding-right: 0; }
+.password-field button {
+  background: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  cursor: pointer;
+  height: 44px;
+}
+.auth-form .password-field button svg { width: 18px; color: var(--green); }
+.auth-form :is(.google-button, .auth-switch, .auth-submit, .demo-button, .forgot-button) {
+  min-height: var(--control-height);
+  margin-top: 0;
+  font-size: 14px;
+}
+.auth-form .auth-submit, .auth-form .auth-message { margin-top: 12px; }
+.auth-form .auth-divider, .auth-form > small { color: var(--secondary-ink); }
+.auth-form :is(.auth-switch, .forgot-button):hover { text-decoration: underline; }
+.auth-form > .auth-divider { margin: 10px 0; }
+.auth-form > small { line-height: 1.5; }
+
+/* Inventory */
+.kitchen-toolbar .filter-tabs { overflow-x: auto; min-width: 0; }
+.kitchen-toolbar .filter-tabs button { flex: none; font-size: 13px; min-height: 40px; }
+.kitchen-toolbar .filter-tabs button:not(.active), .kitchen-result-summary,
+.presence-table .table-head, .inventory-location-group > header :is(span, em) { color: var(--secondary-ink); }
+.presence-table .ingredient-cell p { min-width: 0; overflow-wrap: anywhere; }
+.presence-table .ingredient-cell strong { font-size: 15px; }
+.presence-table .ingredient-cell small, .presence-table .row-actions .restock-label { font-size: 12px; }
+.presence-table .row-actions .icon-button { min-height: 44px; }
+.presence-table .row-actions .more-actions { width: 44px; }
+.presence-table .location-pill { max-width: 100%; overflow-wrap: anywhere; }
+.freshness.danger { color: #903d25; }
+.freshness.soon { color: #755219; }
+.freshness.fresh { color: #285c3d; }
+
+/* Recipe browsing */
+.recipe-grid.full { grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); }
+.recipe-grid.full .recipe-card { display: flex; flex-direction: column; }
+.recipe-grid.full .recipe-card-main { overflow-wrap: anywhere; }
+.recipe-grid.full .recipe-quick-actions { width: 100%; margin-top: auto; padding-top: 12px; }
+.recipe-controls { flex-wrap: wrap; gap: 8px; background: var(--paper); }
+.recipe-filters button, .recipe-sort select { font-size: 13px; }
+.recipe-filters button:not(.active) { color: var(--secondary-ink); }
+.recipe-quick-actions button, .recommendation-nudge-actions button { font-size: 13px; }
+.recipe-sort { flex-shrink: 0; }
+
+/* Weekly agenda */
+.planner-page .page-title { flex-wrap: wrap; }
+.day-selector { display: none; }
+.planner-page .week-grid { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+.planner-page .day-card { min-height: 0; display: grid; grid-template-columns: 144px minmax(0, 1fr); }
+.day-card.today { background: #edf3e9; }
+.day-card-head { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; border: 0; }
+.day-card-head > div:first-child { display: flex; align-items: baseline; gap: 6px; }
+.day-card-head span, .week-toolbar small, .slot-controls > span, .planned-slot-main small {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--secondary-ink);
+}
+.day-card-head strong, .empty-slot strong, .planned-slot-main strong { font-size: 14px; }
+.day-card-head-actions { flex-wrap: wrap; }
+.day-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.empty-slot, .planned-slot { min-height: 66px; min-width: 0; }
+.empty-slot { grid-template-columns: minmax(0, 1fr) auto; }
+.empty-slot > span { display: none; }
+.empty-slot:hover, .planned-slot-main:hover { background: var(--light-green); }
+.planned-slot-main { display: block; text-align: left; }
+.planned-slot-main > span { display: none; }
+.planned-slot-main strong { white-space: normal; overflow-wrap: anywhere; }
+.planned-slot-main em { white-space: normal; color: var(--secondary-ink); }
+.slot-controls { flex-wrap: wrap; }
+.slot-controls button, .day-card-head-actions button { width: 34px; height: 34px; }
+.slot-controls svg, .day-card-head-actions > button svg { width: 15px; }
+.week-toolbar > button { min-width: 44px; height: 44px; }
+.week-toolbar small { font-size: 13px; }
+.week-toolbar strong { font-size: 18px; }
+.meal-picker-list strong, .meal-template-list strong { font-size: 14px; }
+
+/* Shopping and settings */
+.grocery-page .page-title { flex-wrap: wrap; }
+.grocery-page .title-actions { flex-shrink: 0; }
+.grocery-page .grocery-row strong, .staples-panel h3 { font-size: 15px; }
+.grocery-page .title-actions button { min-height: var(--control-height); }
+.settings-area-content, .settings-grid, .settings-card, .settings-card-body, .preference-options { min-width: 0; }
+.settings-area-nav .settings-nav-list strong, .settings-card label { font-size: 14px; }
+.settings-card :is(small, .settings-copy), .settings-area-nav .settings-nav-list small { font-size: 13px; }
+.settings-card-body :is(input:not([type=checkbox]), select) { width: 100%; }
+.preference-options > div { flex-wrap: wrap; }
+.settings-area-select-wrap select { min-height: 46px; font-size: 16px; }
+.settings-stats span { font-size: 12px; }
+
+@media (min-width: 701px) and (max-width: 1160px) {
+  .kitchen-toolbar { flex-direction: column; gap: 10px; }
+  .kitchen-toolbar > label { flex: none; min-height: 46px; }
+  .presence-table :is(.availability-pill, .location-pill, .table-head span:nth-child(2), .table-head span:nth-child(3)) { display: none; }
+  .presence-table .inventory-row, .presence-table .table-head { grid-template-columns: minmax(0, 1fr) 150px 152px; }
+  .settings-card.panel { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .settings-card[hidden] { display: none; }
+  .grocery-page .title-actions { flex-shrink: 1; }
+}
+@media (max-width: 1150px) {
+  .planner-page .day-card { grid-template-columns: 128px minmax(0, 1fr); }
+  .day-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .auth-page { display: block; background: #294638; padding: 0; }
+  .auth-story { min-height: 0; padding: 20px 24px; }
+  .auth-copy, .auth-footnote { display: none; }
+  .auth-form-wrap { min-height: calc(100dvh - 76px); align-items: start; padding: 26px 22px; border-radius: 24px 24px 0 0; background: var(--paper); }
+  .auth-form h2 { font-size: 28px; }
+  .auth-form > p { margin-bottom: 14px; }
+  .settings-card.panel { gap: 12px; }
+}
+@media (max-width: 700px) {
+  .page { padding-top: 20px; }
+  .inner-page .page-title { gap: 12px; margin-bottom: 16px; align-items: stretch; }
+  .inner-page .page-title h1 { font-size: 26px; }
+  .inner-page .page-title p { font-size: 14px; line-height: 1.4; }
+  .kitchen-page .page-title { grid-template-columns: minmax(0, 1fr); }
+  .kitchen-page .page-title .primary-button { width: 100%; }
+  .kitchen-toolbar label { min-width: 0; }
+  .kitchen-result-summary { flex-wrap: wrap; gap: 4px; }
+  .kitchen-result-summary .attention-summary { font-size: 12px; }
+  .presence-table .freshness { font-size: 12px; }
+  .inventory-location-group > header { flex-wrap: wrap; }
+  .recipe-controls .recipe-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+  .recipe-controls .recipe-filters button { flex: auto; justify-content: center; padding-inline: 8px; }
+  .recipe-sort { width: 100%; }
+  .recipe-sort select { flex: 1; font-size: 16px; }
+  .grocery-page .title-actions .grocery-shopping-toggle { white-space: normal; padding-inline: 6px; }
+  .grocery-page.store-mode .title-actions { grid-template-columns: 1fr; }
+  .settings-card-body { padding: 14px; }
+  .settings-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-stats span { padding: 10px 6px; text-align: center; overflow-wrap: anywhere; }
+  .settings-stats span + span { border-left: 1px solid var(--line); border-top: none; }
+  .planner-page .title-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .planner-page .title-actions :is(.primary-button, :only-child) { grid-column: 1 / -1; }
+  .planner-page .title-actions button { padding-inline: 6px; font-size: 13px; }
+  .week-toolbar { gap: 5px; margin: 0; padding: 8px; }
+  .week-toolbar strong { font-size: 15px; }
+  .week-toolbar small { font-size: 12px; }
+  .week-toolbar .today-button { padding: 0 6px; }
+  .day-selector { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 10px 0; }
+  .day-selector button { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border: 0; border-radius: 10px; background: transparent; font-size: 12px; cursor: pointer; }
+  .day-selector strong { font-size: 16px; }
+  .day-selector button[aria-current] { background: #e1e9db; }
+  .day-selector button[aria-pressed=true] { background: var(--green); color: white; }
+  .day-selector i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .planner-page .day-card { display: block; }
+  .planner-page .day-card[data-selected=false] { display: none; }
+  .day-card-head { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 12px; }
+  .day-slots { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
+  .empty-slot { grid-template-columns: 32px 1fr auto; min-height: 56px; }
+  .empty-slot > span, .planned-slot-main > span { display: grid; }
+  .planned-slot-main { display: grid; }
+  .slot-controls button, .day-card-head-actions button { width: 44px; height: 44px; }
+  dialog.modal-backdrop { padding: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  dialog.modal-backdrop .modal { padding-inline: 16px; }
+  .modal-head h2 { font-size: 22px; }
+  .modal .grocery-review-list article { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 8px; }
+  .modal .grocery-review-list article > label:first-of-type { grid-column: 2 / 4; }
+  .modal .grocery-review-list article > button { grid-column: 4; min-width: 40px; min-height: 44px; }
+  .modal .grocery-review-list article > label:nth-of-type(2) { grid-column: 1 / -1; }
+  .modal .grocery-review-list article > label:nth-of-type(3) { grid-column: 1 / 3; }
+  .modal .grocery-review-list article > label:nth-of-type(4) { grid-column: 3 / -1; }
+}
+@media (max-width: 365px) {
+  .modal .form-row { grid-template-columns: minmax(0, 1fr); }
+  .week-toolbar { flex-wrap: wrap; }
+  .week-toolbar .today-button { order: 1; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+.sheet-body .ingredient-list > div { font-size: 14px; }
+.sheet-body .ingredient-list small { color: var(--secondary-ink); font-size: 13px; }
+.kitchen-page .food-type-filter { font-size: 13px; }
+.recipe-ingredient-editor input, .recipe-ingredient-editor select { min-height: 44px; }
+.modal input:focus-visible, .modal textarea:focus-visible, .modal select:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.modal .form-error { color: #8d3523; }
+@media (max-width: 700px) {
+  .location-filter-row { flex-wrap: wrap; }
+  .location-filter-row .filter-tabs { flex: 1 0 100%; flex-wrap: wrap; }
+  .location-filter-row .filter-tabs button { flex: 1 0 29%; justify-content: center; }
+  .kitchen-page .food-type-filter { flex: auto; width: auto; padding-inline: 10px; }
+  .kitchen-page .kitchen-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .kitchen-toolbar .location-filter-row { display: contents; }
+  .kitchen-toolbar .filter-tabs { grid-area: 2 / 1 / auto / -1; }
+  .kitchen-toolbar .food-type-filter { max-width: 125px; white-space: normal; }
+  .kitchen-toolbar > label { min-width: 0; }
+  .kitchen-toolbar input { font-size: 16px; }
+}
+
+/* Settings forms depend on the space left after both navigation columns. */
+.settings-area-content { container-type: inline-size; }
+.settings-card.shared-kitchen-card, .settings-card.storage-area-card { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.shared-kitchen-main, .shared-kitchen-actions, .household-members, .household-members > div { min-width: 0; }
+.household-members > div { flex-wrap: wrap; overflow-wrap: anywhere; }
+.settings-card .member-actions select { width: auto; }
+.settings-card .member-actions .icon-button { width: 44px; }
+@container (max-width: 680px) {
+  .settings-card.panel { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .shared-kitchen-layout, .kitchen-name-form, .household-activity ol { grid-template-columns: minmax(0, 1fr); }
+  .storage-area-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storage-area-summary > div:nth-child(odd) { border-left: 0; }
+  .storage-area-summary > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .storage-area-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .storage-area-row > select { grid-column: 1; }
+  .storage-area-row > span { grid-area: 1 / 2; }
+  .storage-area-row > div:not(.storage-archive-confirm) { grid-area: 2 / 2; }
+  .storage-archive-confirm { flex-direction: column; align-items: stretch; }
+  .storage-area-add { grid-template-columns: minmax(0, 1fr); }
+}
+.settings-card .reminder-toggle input { width: 28px; height: 28px; min-height: 0; }
+.settings-card .reminder-toggle small { color: var(--secondary-ink); }
+@media (max-width: 700px) {
+  .location-filter-row .filter-tabs button span { white-space: normal; overflow-wrap: anywhere; }
+}
+@container (max-width: 350px) {
+  .storage-area-row > select { grid-column: 1 / -1; }
+  .storage-area-row > div:not(.storage-archive-confirm) { grid-area: 3 / 1 / auto / -1; justify-content: end; }
+  .storage-area-row > div > button { width: 44px; }
+}
