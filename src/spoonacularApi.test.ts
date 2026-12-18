@@ -43,4 +43,16 @@ describe('Spoonacular server function', () => {
     expect(spoonacularUrl).toContain('excludeIngredients=mushrooms')
     expect(spoonacularUrl).toContain('apiKey=private-key')
   })
+
+  it('restores spacing between sentences in discovered instructions', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{}'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        analyzedInstructions: [{ steps: [{ step: 'Mix 1.5 cups of batter.Put it in the refrigerator overnight.Enjoy!' }] }],
+      })))
+    const response = await handler.fetch(new Request('https://mise.test/api/spoonacular?action=details&id=42', {
+      headers: { Authorization: 'Bearer valid' },
+    }))
+    expect((await response.json()).data.instructions).toEqual(['Mix 1.5 cups of batter. Put it in the refrigerator overnight. Enjoy!'])
+  })
 })

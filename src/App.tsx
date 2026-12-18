@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Archive, Refrigerator, Snowflake, ArrowDown, ArrowRight, ArrowUp, BellRing, Bookmark, BookmarkCheck, CalendarDays, Camera, Check, ChefHat, ChevronLeft, ChevronRight, CirclePlus, Clock3, Cloud, CookingPot, Copy, Flashlight,
+  Archive, Refrigerator, Snowflake, ArrowDown, ArrowRight, ArrowUp, BellRing, Bookmark, BookmarkCheck, CalendarDays, Camera, Check, ChefHat, ChevronLeft, ChevronRight, CirclePlus, Clock3, Cloud, CookingPot, Copy,
   ExternalLink, House, KeyRound, Leaf, LogOut, Mail, MessageSquareText, Minus, MoreHorizontal, PackageOpen, Pencil, Plus, RefreshCw, Search, Send,
   Settings as SettingsIcon, ShieldCheck, ShoppingBasket, Sparkles, Trash2, TriangleAlert, Undo2, UserPlus, UserRound, UsersRound, WifiOff, X,
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import Modal from './Modal'
+import BarcodeCamera from './BarcodeCamera'
 import AuthScreen from './AuthScreen'
 import { addBarcodeBatchItem, barcodeBatchLabel, removeBarcodeBatchItem } from './barcodeBatch'
 import { inventoryItemFromBarcodeProduct, inventoryItemFromHouseholdProduct, rememberedHouseholdProduct, rememberedInventoryProduct, rememberHouseholdProducts } from './barcodeInventory'
@@ -341,19 +342,21 @@ function App() {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
   }, [authReady])
 
+  // A refreshed token for the same user must not unmount open forms or scanners.
+  const userId = session?.user.id
   useEffect(() => {
-    if (!session || demoMode) return
+    if (!userId || demoMode) return
     if (!shouldHydrateKitchen(isOnline, cloudReadyRef.current)) return
     let active = true
-    async function hydrate() {
+    async function hydrate(userId: string) {
       setCloudReady(false)
       setFoodMappingsReady(false)
       syncBaseline.current = {}
       syncBaselineSnapshot.current = null
       legacyIconBackfillHousehold.current = null
       try {
-        const pendingKitchen = readStoredKitchen('pending', session!.user.id)
-        const cachedKitchen = readStoredKitchen('cache', session!.user.id)
+        const pendingKitchen = readStoredKitchen('pending', userId)
+        const cachedKitchen = readStoredKitchen('cache', userId)
         const localKitchen = pendingKitchen || cachedKitchen
         if (!isOnline) {
           if (localKitchen) {
@@ -454,7 +457,7 @@ function App() {
           setStorageAreas(cloud.storageAreas)
           mealPlanTemplatesDirty.current = false
           setHiddenMiseRecipeIds(cloud.hiddenMiseRecipeIds)
-          writeStoredKitchen('cache', session!.user.id, { householdId: id, inventory: legacyInventory.items, grocery: legacyGrocery.items, stapleGroups: cloud.stapleGroups, staples: cloud.staples, recipes: cloud.recipes, mealPlan: cloud.mealPlan, mealPlanTemplates: cloud.mealPlanTemplates, cookingHistory: cloud.cookingHistory, productMemory: cloud.productMemory, storageAreas: cloud.storageAreas, hiddenMiseRecipeIds: cloud.hiddenMiseRecipeIds, savedAt: new Date().toISOString() })
+          writeStoredKitchen('cache', userId, { householdId: id, inventory: legacyInventory.items, grocery: legacyGrocery.items, stapleGroups: cloud.stapleGroups, staples: cloud.staples, recipes: cloud.recipes, mealPlan: cloud.mealPlan, mealPlanTemplates: cloud.mealPlanTemplates, cookingHistory: cloud.cookingHistory, productMemory: cloud.productMemory, storageAreas: cloud.storageAreas, hiddenMiseRecipeIds: cloud.hiddenMiseRecipeIds, savedAt: new Date().toISOString() })
           if (legacyInventory.changed) forcedCollectionVersions.current = forceKitchenCollections(forcedCollectionVersions.current, ['inventory'])
           if (legacyGrocery.changed) forcedCollectionVersions.current = forceKitchenCollections(forcedCollectionVersions.current, ['grocery'])
         }
@@ -475,9 +478,9 @@ function App() {
         if (active) setSyncState(navigator.onLine ? 'error' : 'offline')
       }
     }
-    hydrate()
+    hydrate(userId)
     return () => { active = false }
-  }, [session, demoMode, isOnline, loadRetryToken])
+  }, [userId, demoMode, isOnline, loadRetryToken])
 
   useEffect(() => {
     if (!session || demoMode) localStorage.setItem('mise-inventory-v1', JSON.stringify(inventory))
@@ -1855,14 +1858,7 @@ function PurchaseBarcodeCapture({ items, targetIndex, inventory, rememberedProdu
   const [barcode, setBarcode] = useState('')
   const [message, setMessage] = useState('')
   const [product, setProduct] = useState<BarcodeProduct | null>(null)
-  const video = useRef<HTMLVideoElement>(null)
-  const scannerControls = useRef<{ stop: () => void } | null>(null)
 
-  function stopCamera() {
-    scannerControls.current?.stop()
-    scannerControls.current = null
-  }
-  useEffect(() => () => stopCamera(), [])
 
   function manualProduct(code: string, copy: string) {
     setProduct({ barcode: code, name: targetIndex === null ? 'Packaged product' : items[targetIndex].name, productSource: 'household' })
@@ -1879,7 +1875,6 @@ function PurchaseBarcodeCapture({ items, targetIndex, inventory, rememberedProdu
     const code = normalizeBarcode(value)
     setBarcode(code)
     if (!isValidBarcode(code)) { setMessage('Enter a valid UPC, EAN, or GTIN barcode.'); setPhase('start'); return }
-    stopCamera()
     setPhase('lookup')
     setMessage('Checking your kitchen and product data…')
     try {
@@ -1909,25 +1904,14 @@ function PurchaseBarcodeCapture({ items, targetIndex, inventory, rememberedProdu
     }
   }
 
-  async function startCamera() {
-    setPhase('camera')
+  function startCamera() {
     setMessage('Starting the rear camera…')
-    try {
-      const { BrowserMultiFormatReader } = await import('@zxing/browser')
-      const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 800 })
-      const controls = await reader.decodeFromConstraints({ audio: false, video: { facingMode: { ideal: 'environment' } } }, video.current || undefined, (result) => {
-        if (!result) return
-        controls.stop()
-        void identify(result.getText())
-      })
-      scannerControls.current = controls
-      setMessage('Center the package barcode inside the frame.')
-    } catch (error) {
-      stopCamera()
-      setPhase('start')
-      const denied = error instanceof DOMException && ['NotAllowedError', 'PermissionDeniedError'].includes(error.name)
-      setMessage(denied ? 'Camera permission is off. Allow camera access in Safari settings, or enter the barcode below.' : 'The camera could not start. Enter the barcode numbers below instead.')
-    }
+    setPhase('camera')
+  }
+
+  function stopCamera(reason: string) {
+    setMessage(reason)
+    setPhase('start')
   }
 
   const bestMatch = product ? bestGroceryBarcodeMatch(items, product) : null
@@ -1937,7 +1921,7 @@ function PurchaseBarcodeCapture({ items, targetIndex, inventory, rememberedProdu
   const packageLabel = product?.packageAmount && product.packageUnit ? `${formatAmount(product.packageAmount)} ${product.packageUnit}` : 'Package size not found'
 
   return <Modal label="Scan a purchase" onDismiss={onClose} className="purchase-barcode-backdrop"><section className="modal purchase-barcode-capture"><div className="modal-head"><div><span className="eyebrow"><Camera size={12} /> Purchase scanner</span><h2>{targetIndex === null ? 'Scan what you bought' : `Scan ${items[targetIndex].name}`}</h2></div><button type="button" onClick={onClose} aria-label="Close purchase scanner"><X /></button></div>
-    {phase !== 'review' && <><p className="modal-intro">Mise will use the barcode to fill the real package size and match it to your shopping list.</p>{phase === 'camera' ? <div className="barcode-camera"><video ref={video} autoPlay muted playsInline /><div className="barcode-frame"><span /></div></div> : <button type="button" className="start-camera-button" disabled={phase === 'lookup'} onClick={() => void startCamera()}><Camera /> Use rear camera</button>}<div className="barcode-status" role="status" aria-live="polite">{phase === 'lookup' && <i />}{message || 'Works with UPC, EAN, and GTIN package labels.'}</div><div className="smart-divider"><span>or enter the numbers</span></div><form className="barcode-manual" onSubmit={(event) => { event.preventDefault(); void identify(barcode) }}><label>Barcode<input inputMode="numeric" autoComplete="off" value={barcode} onChange={(event) => setBarcode(normalizeBarcode(event.target.value).slice(0, 14))} placeholder="e.g. 034000470693" /></label><button type="submit" disabled={phase === 'lookup' || !barcode}>Find product <ArrowRight /></button></form></>}
+    {phase !== 'review' && <><p className="modal-intro">Mise will use the barcode to fill the real package size and match it to your shopping list.</p>{phase === 'camera' ? <BarcodeCamera onRead={identify} onMessage={setMessage} onStop={stopCamera} /> : <button type="button" className="start-camera-button" disabled={phase === 'lookup'} onClick={startCamera}><Camera /> Use rear camera</button>}<div className="barcode-status" role="status" aria-live="polite">{phase === 'lookup' && <i />}{message || 'Works with UPC, EAN, and GTIN package labels.'}</div><div className="smart-divider"><span>or enter the numbers</span></div><form className="barcode-manual" onSubmit={(event) => { event.preventDefault(); void identify(barcode) }}><label>Barcode<input inputMode="numeric" autoComplete="off" value={barcode} onChange={(event) => setBarcode(normalizeBarcode(event.target.value).slice(0, 14))} placeholder="e.g. 034000470693" /></label><button type="submit" disabled={phase === 'lookup' || !barcode}>Find product <ArrowRight /></button></form></>}
     {phase === 'review' && product && <div className="purchase-product-review"><div className="product-preview">{product.productImageUrl ? <img src={product.productImageUrl} alt="" /> : <span>{targetIndex === null ? '📦' : groceryEmoji(items[targetIndex])}</span>}<div><small>{product.brand || 'Packaged product'}</small><strong>{product.name}</strong><em>{product.barcode}</em></div></div><div className="barcode-status ready">{message}</div><div className="form-row"><label>Product name<input value={product.name} onChange={(event) => setProduct((current) => current ? { ...current, name: event.target.value } : current)} /></label><label>Size each<NumberField min="0.01" step="0.01" value={product.packageAmount || 1} onValueChange={(packageAmount) => setProduct((current) => current ? { ...current, packageAmount } : current)} /></label></div><label>Package unit<UnitPicker value={product.packageUnit || 'pack'} onChange={(packageUnit) => setProduct((current) => current ? { ...current, packageUnit } : current)} ariaLabel="Scanned package unit" required /></label><div className="purchase-match-summary"><Sparkles /><span><strong>{suggestedIndex !== null ? `Best match: ${items[suggestedIndex].name}` : 'No confident list match'}</strong>{packageLabel}. Review the package label before confirming.</span></div>{differentSuggestion && <div className="expiration-warning"><TriangleAlert /> This looks more like {items[suggestedIndex!].name} than {items[targetIndex!].name}.</div>}<div className="purchase-scan-actions">{suggestedIndex !== null && (targetIndex === null || differentSuggestion) && <button type="button" className="primary-button" onClick={() => onApply(suggestedIndex, product)}><Check /> Apply to {items[suggestedIndex].name}</button>}{targetIndex !== null && <button type="button" className={differentSuggestion ? 'secondary-button' : 'primary-button'} onClick={() => onApply(targetIndex, product)}><Check /> Use for {items[targetIndex].name}</button>}<button type="button" className="secondary-button" onClick={() => onAddUnplanned(product)}><Plus /> Add as unplanned purchase</button></div></div>}
   </section></Modal>
 }
@@ -2498,25 +2482,12 @@ function BarcodeScanner({ inventory, storageAreas, rememberedProducts, household
   const [product, setProduct] = useState<BarcodeProduct | null>(null)
   const [draft, setDraft] = useState<InventoryItem | null>(null)
   const [queue, setQueue] = useState<InventoryItem[]>([])
-  const [torchAvailable, setTorchAvailable] = useState(false)
-  const [torchOn, setTorchOn] = useState(false)
-  const video = useRef<HTMLVideoElement>(null)
-  const scannerControls = useRef<{ stop: () => void; switchTorch?: (on: boolean) => Promise<void> } | null>(null)
 
-  function stopCamera() {
-    scannerControls.current?.stop()
-    scannerControls.current = null
-    setTorchAvailable(false)
-    setTorchOn(false)
-  }
-
-  useEffect(() => () => stopCamera(), [])
 
   async function identify(rawBarcode: string) {
     const code = normalizeBarcode(rawBarcode)
     setBarcode(code)
     if (!isValidBarcode(code)) { setMessage('Scan or enter a valid UPC, EAN, or GTIN barcode.'); setPhase('start'); return }
-    stopCamera()
     setMessage('Checking your kitchen…')
     setPhase('lookup')
     const manualReview = (copy: string) => {
@@ -2560,33 +2531,14 @@ function BarcodeScanner({ inventory, storageAreas, rememberedProducts, household
     }
   }
 
-  async function startCamera() {
+  function startCamera() {
     setMessage('Starting the rear camera…')
     setPhase('camera')
-    try {
-      const { BrowserMultiFormatReader } = await import('@zxing/browser')
-      const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 100, delayBetweenScanSuccess: 800 })
-      const controls = await reader.decodeFromConstraints({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      }, video.current || undefined, (result) => {
-        if (!result) return
-        controls.stop()
-        void identify(result.getText())
-      })
-      scannerControls.current = controls
-      setTorchAvailable(typeof controls.switchTorch === 'function')
-      setMessage('Center the barcode inside the frame.')
-    } catch (error) {
-      stopCamera()
-      setPhase('start')
-      const denied = error instanceof DOMException && ['NotAllowedError', 'PermissionDeniedError'].includes(error.name)
-      const missing = error instanceof DOMException && ['NotFoundError', 'DevicesNotFoundError'].includes(error.name)
-      setMessage(denied
-        ? 'Camera permission is off. On iPhone, open Settings › Safari › Camera, choose Allow, then try again. You can also enter the barcode below.'
-        : missing ? 'No camera was found on this device. Enter the barcode numbers below.'
-          : 'The camera could not start. Check that no other app is using it, then try again or enter the barcode below.')
-    }
+  }
+
+  function stopCamera(reason: string) {
+    setMessage(reason)
+    setPhase('start')
   }
 
   function updateDraft(updates: Partial<InventoryItem>) {
@@ -2616,17 +2568,11 @@ function BarcodeScanner({ inventory, storageAreas, rememberedProducts, household
     const next = queuedWithDraft()
     setQueue(next)
     resetProduct(`${barcodeBatchLabel(next.length)} ready to save.`)
-    window.setTimeout(() => void startCamera(), 0)
+    startCamera()
   }
 
   function saveBatch(items = queue) {
     if (items.length) onAdd(items)
-  }
-
-  async function toggleTorch() {
-    if (!scannerControls.current?.switchTorch) return
-    const next = !torchOn
-    try { await scannerControls.current.switchTorch(next); setTorchOn(next) } catch { setTorchAvailable(false) }
   }
 
   const duplicate = draft ? inventory.find((item) => sameFoodAndUnit(item, draft)) : null
@@ -2634,11 +2580,11 @@ function BarcodeScanner({ inventory, storageAreas, rememberedProducts, household
   const dateWarning = draft?.freshnessPolicy !== 'none' && draft ? expirationWarning(draft.expiresOn, getFoodIntelligence(draft.name)?.profile, draft.location) : null
 
   return <Modal label="Scan products" onDismiss={onClose}><section className="modal barcode-modal">
-      <div className="modal-head"><div><span className="eyebrow"><Camera size={12} /> Smart Entry</span><h2>{queue.length ? `Scan list · ${queue.length}` : 'Scan products'}</h2></div><button type="button" onClick={() => { stopCamera(); onClose() }} aria-label="Close barcode scanner"><X /></button></div>
+      <div className="modal-head"><div><span className="eyebrow"><Camera size={12} /> Smart Entry</span><h2>{queue.length ? `Scan list · ${queue.length}` : 'Scan products'}</h2></div><button type="button" onClick={onClose} aria-label="Close barcode scanner"><X /></button></div>
     {phase !== 'review' && <>
       <p className="modal-intro">Scan packaged groceries one after another. Review each product, then save the whole list to your kitchen together.</p>
-      {phase === 'camera' ? <div className="barcode-camera"><video ref={video} autoPlay muted playsInline /><div className="barcode-frame"><span /></div>{torchAvailable && <button type="button" onClick={() => void toggleTorch()}><Flashlight /> {torchOn ? 'Light off' : 'Light on'}</button>}</div>
-        : <button type="button" className="start-camera-button" disabled={phase === 'lookup'} onClick={() => void startCamera()}><Camera /> Use rear camera</button>}
+      {phase === 'camera' ? <BarcodeCamera onRead={identify} onMessage={setMessage} onStop={stopCamera} />
+        : <button type="button" className="start-camera-button" disabled={phase === 'lookup'} onClick={startCamera}><Camera /> Use rear camera</button>}
       <div className="barcode-status" role="status" aria-live="polite">{phase === 'lookup' && <i />}{message || 'Works with UPC-A, UPC-E, EAN-8, EAN-13, and GTIN labels.'}</div>
       <div className="smart-divider"><span>or enter the numbers</span></div>
       <form className="barcode-manual" onSubmit={(event) => { event.preventDefault(); void identify(barcode) }}><label>Barcode<input inputMode="numeric" autoComplete="off" value={barcode} onChange={(event) => setBarcode(normalizeBarcode(event.target.value).slice(0, 14))} placeholder="e.g. 3017624010701" /></label><button type="submit" disabled={phase === 'lookup' || !barcode}>Find product <ArrowRight /></button></form>

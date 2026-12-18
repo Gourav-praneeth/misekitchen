@@ -104,7 +104,9 @@ async function handle(request: Request) {
     const { response, quota } = await spoonacular(`/recipes/${id}/information?includeNutrition=false`, `details:${id}`)
     const recipe = response as Record<string, unknown>
     const instructionGroups = Array.isArray(recipe.analyzedInstructions) ? recipe.analyzedInstructions as Array<{ steps?: Array<{ step?: string }> }> : []
-    const instructions = instructionGroups.flatMap((group) => group.steps || []).map((step) => String(step.step || '').trim()).filter(Boolean)
+    const instructions = instructionGroups.flatMap((group) => group.steps || [])
+      .map((step) => String(step.step || '').trim().replace(/([a-z][.!?])(?=[A-Z][a-z])/g, '$1 '))
+      .filter(Boolean)
     return json({ data: {
       id, title: String(recipe.title || 'Untitled recipe'), image: safeUrl(recipe.image),
       readyInMinutes: Number(recipe.readyInMinutes || 0), servings: Number(recipe.servings || 1),
