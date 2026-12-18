@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysUntilDate, expirationDateFromDays, legacyExpirationDaysForStorage, withExpirationDate } from './freshness'
+import { needsAttention, daysUntilDate, expirationDateFromDays, legacyExpirationDaysForStorage, withExpirationDate } from './freshness'
 
 const today = new Date(2026, 9, 6, 15, 30)
 
@@ -26,5 +26,17 @@ describe('calendar freshness', () => {
     expect(legacyExpirationDaysForStorage({ expiresIn: 2, expiresOn: '2026-10-05' }, today)).toBe(0)
     expect(legacyExpirationDaysForStorage({ expiresIn: 2, expiresOn: '2026-10-09' }, today)).toBe(3)
     expect(legacyExpirationDaysForStorage({ expiresIn: null, expiresOn: null }, today)).toBeNull()
+  })
+})
+
+describe('kitchen attention window', () => {
+  it('includes past dates, today and the next three days', () => {
+    for (const expiresIn of [-1, 0, 1, 2, 3]) expect(needsAttention({ expiresIn })).toBe(true)
+    expect(needsAttention({ expiresIn: 4 })).toBe(false)
+  })
+
+  it('excludes undated and untracked ingredients', () => {
+    expect(needsAttention({ expiresIn: null })).toBe(false)
+    expect(needsAttention({ expiresIn: 1, freshnessPolicy: 'none' })).toBe(false)
   })
 })

@@ -47,3 +47,8 @@ export function withExpirationDate<T extends Pick<InventoryItem, 'expiresOn' | '
   if (item.expiresOn || item.expiresIn === null) return item
   return { ...item, expiresOn: expirationDateFromDays(item.expiresIn, today) }
 }
+
+export function needsAttention(item: Parameters<typeof daysUntilExpiration>[0]) {
+  const days = daysUntilExpiration(item)
+  return days !== null && days <= 3
+}

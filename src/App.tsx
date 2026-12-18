@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowRight, ArrowUp, BellRing, Bookmark, BookmarkCheck, CalendarDays, Camera, Check, ChefHat, ChevronLeft, ChevronRight, CirclePlus, Clock3, Cloud, CookingPot, Copy, Flashlight,
+  Archive, Refrigerator, Snowflake, ArrowDown, ArrowRight, ArrowUp, BellRing, Bookmark, BookmarkCheck, CalendarDays, Camera, Check, ChefHat, ChevronLeft, ChevronRight, CirclePlus, Clock3, Cloud, CookingPot, Copy, Flashlight,
   ExternalLink, House, KeyRound, Leaf, LogOut, Mail, MessageSquareText, Minus, MoreHorizontal, PackageOpen, Pencil, Plus, RefreshCw, Search, Send,
   Settings as SettingsIcon, ShieldCheck, ShoppingBasket, Sparkles, Trash2, TriangleAlert, Undo2, UserPlus, UserRound, UsersRound, WifiOff, X,
 } from 'lucide-react'
@@ -13,7 +13,7 @@ import { recipes, seedInventory } from './data'
 import { cookingHistoryEntry, cookingHistoryStats, recentCookingHistory } from './cookingHistory'
 import { acceptKitchenCollections, acceptKitchenSnapshot, acknowledgeForcedCollections, changedKitchenCollections, forceKitchenCollections, kitchenFingerprints, pendingForcedCollections, rebasePendingKitchen, retainExistingGroceryItemIds, unseenGroceryItemIds, type CollaborativeKitchenSnapshot, type ForcedCollectionVersions, type KitchenCollection, type KitchenFingerprints } from './collaborationSync'
 import { expirationWarning, suggestedExpirationDate, type FreshnessState } from './expirationIntelligence'
-import { daysUntilDate, daysUntilExpiration, expirationDateFromDays, withExpirationDate } from './freshness'
+import { daysUntilDate, daysUntilExpiration, needsAttention, expirationDateFromDays, withExpirationDate } from './freshness'
 import { foodCatalog, getFoodIntelligence } from './foodCatalog'
 import { addOrUpdateStaple, groceryFromStaples, moveStaple, moveStapleGroup, orderedStapleGroups, orderedStaples } from './groceryStaples'
 import { cleanGroceryReviewItems, groceryReviewStatuses, isValidGroceryReviewItem } from './groceryReview'
@@ -41,7 +41,7 @@ import { cloudEnabled, createHouseholdInvite, deleteCookingHistoryEntry, deleteM
 import { createLatestSaveQueue, shouldHydrateKitchen, withRetry } from './sync'
 import type { Category, CookingHistoryEntry, FoodGroup, FoodIntolerance, FoodPreferences, FreshnessPolicy, GroceryItem, GroceryStaple, GroceryStapleGroup, HouseholdActivity, HouseholdFoodMapping, HouseholdInvite, HouseholdMember, HouseholdProduct, HouseholdSummary, InventoryItem, MealPlanEntry, MealPlanTemplate, MealSlot, Recipe, StorageArea, StorageCondition } from './types'
 import UnitPicker from './UnitPicker'
-import { activeStorageAreas, currentStorageAreaId, defaultStorageAreas, foodGroups, freshnessLabel, legacyCategoryForFoodGroup, legacyLocationForCondition, storageAreaForId } from './storageAreas'
+import { activeStorageAreas, currentStorageAreaId, defaultStorageAreas, foodGroups, freshnessLabel, legacyCategoryForFoodGroup, legacyLocationForCondition, storageAreaForId, foodGroupForLegacyCategory } from './storageAreas'
 
 type View = 'home' | 'kitchen' | 'recipes' | 'planner' | 'grocery' | 'settings'
 type KitchenFoodGroup = 'All' | FoodGroup
@@ -58,7 +58,11 @@ type StoredKitchen = { householdId: string; inventory: InventoryItem[]; grocery:
 type KitchenSyncMessage = { type: 'kitchen-saved'; senderId: string; revision: number; snapshot: StoredKitchen }
 
 const categories: Category[] = ['Protein', 'Produce', 'Dairy', 'Pantry', 'Other']
-const categoryEmoji: Record<Category, string> = { Protein: '🥩', Produce: '🥬', Dairy: '🥛', Pantry: '🌾', Other: '🧂' }
+type KitchenEntry = { area?: string; attention?: boolean; search?: boolean }
+
+function itemAreaId(item: InventoryItem) {
+  return currentStorageAreaId(item.storageAreaId || item.location.toLowerCase())
+}
 const defaultIngredientIcon = '◌'
 const foodIcons = Array.from(new Set([defaultIngredientIcon, ...foodCatalog.map((profile) => profile.emoji)]))
 
@@ -107,8 +111,20 @@ function useUnsavedChangesWarning(enabled: boolean) {
 
 function App() {
   const [view, setView] = useState<View>('home')
-  const [kitchenLocation, setKitchenLocation] = useState('all')
-  const [kitchenFoodGroup, setKitchenFoodGroup] = useState<KitchenFoodGroup>('All')
+  const [entry, setEntry] = useState<KitchenEntry & { key: number }>({ key: 0 })
+  const searchButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.defaultPrevented) return
+      if (!searchButton.current || document.querySelector('.modal-backdrop, [aria-modal="true"], dialog[open]')) return
+      event.preventDefault()
+      searchButton.current.click()
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
+
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('mise-inventory-v1') || '') || seedInventory
@@ -734,13 +750,16 @@ function App() {
   )
   const recipeGuidance = useMemo(() => recommendationGuidance(recipeMatches, inventory), [recipeMatches, inventory])
 
-  const urgentItems = [...inventory].filter((item) => {
-    if (item.freshnessPolicy === 'none') return false
-    const days = daysUntilExpiration(item)
-    return days !== null && days <= 3
-  }).sort((a, b) => Number(daysUntilExpiration(a)) - Number(daysUntilExpiration(b)))
-  const counts = categories.map((category) => ({ category, count: inventory.filter((item) => item.category === category).length }))
+  const urgentItems = inventory.filter(needsAttention)
+    .sort((a, b) => Number(daysUntilExpiration(a)) - Number(daysUntilExpiration(b)))
   const readyCount = recipeMatches.filter((recipe) => recipe.missing.length === 0).length
+
+  function openKitchen(options: KitchenEntry = {}) {
+    setEntry(previous => ({ ...options, key: previous.key + 1 }))
+    setTopMenuOpen(false)
+    setView('kitchen')
+    window.scrollTo(0, 0)
+  }
 
   function notify(message: string) { setToast({ message }) }
 
@@ -1105,23 +1124,26 @@ function App() {
         </button>
         <nav>
           <NavButton className="overview-nav" active={view === 'home'} icon={<Sparkles />} label="Overview" onClick={() => setView('home')} />
-          <NavButton active={view === 'kitchen'} icon={<PackageOpen />} label="My kitchen" badge={inventory.length} onClick={() => { setKitchenLocation('all'); setKitchenFoodGroup('All'); setView('kitchen') }} />
-          <NavButton active={view === 'recipes'} icon={<CookingPot />} label="What can I make?" badge={readyCount} onClick={() => setView('recipes')} />
-          <NavButton active={view === 'planner'} icon={<CalendarDays />} label="Meal plan" badge={mealPlan.length} onClick={() => setView('planner')} />
-          <NavButton active={view === 'grocery'} icon={<ShoppingBasket />} label="Grocery list" badge={grocery.filter((item) => !item.checked).length} newBadge={visibleNewGroceryIds.size} onClick={() => setView('grocery')} />
-          <NavButton active={view === 'settings'} icon={<SettingsIcon />} label="Settings" onClick={() => setView('settings')} />
+          <NavButton active={view === 'kitchen'} icon={<PackageOpen />} label="My kitchen" shortLabel="Kitchen" badge={inventory.length} onClick={() => openKitchen()} />
+          <NavButton active={view === 'recipes'} icon={<CookingPot />} label="What can I make?" shortLabel="Recipes" badge={readyCount} onClick={() => setView('recipes')} />
+          <NavButton active={view === 'planner'} icon={<CalendarDays />} label="Meal plan" shortLabel="Plan" badge={mealPlan.length} onClick={() => setView('planner')} />
+          <NavButton active={view === 'grocery'} icon={<ShoppingBasket />} label="Grocery list" shortLabel="Groceries" badge={grocery.filter((item) => !item.checked).length} newBadge={visibleNewGroceryIds.size} onClick={() => setView('grocery')} />
+          <NavButton active={view === 'settings'} icon={<SettingsIcon />} label="Settings" shortLabel="Settings" onClick={() => setView('settings')} />
         </nav>
-        <div className="sidebar-note">
-          <span><Leaf size={15} /> This week</span>
-          <strong>{urgentItems.length} items</strong>
-          <p>deserve a spot on your plate soon.</p>
-        </div>
+        <button className="sidebar-note" onClick={() => openKitchen({ attention: true })}>
+          <span><CalendarDays size={16} /> Use-by dates</span>
+          <strong>{urgentItems.length} to review</strong>
+          <span>Past due or due within 3 days</span>
+        </button>
       </aside>
 
       <main>
         <header className="topbar">
           <button className="mobile-brand" onClick={() => setView('home')} aria-label="Go to overview"><Leaf size={18} /> Mise</button>
-          <button className="search-button"><Search size={17} /><span>Search your kitchen</span><kbd>⌘ K</kbd></button>
+          <button className="search-button" ref={searchButton} onClick={() => openKitchen({ search: true })}
+            aria-label="Search your kitchen" aria-keyshortcuts="Meta+k Control+k">
+            <Search size={17} /><span>Search your kitchen</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+          </button>
           {session && (syncState === 'error' || syncState === 'offline' || syncState === 'conflict'
             ? <button className={`sync-state ${syncState}`} onClick={retrySync} title={syncState === 'conflict' ? 'Reload the newest kitchen' : 'Retry cloud sync'}>{syncState === 'offline' ? <WifiOff size={14} /> : <RefreshCw size={14} />} {syncState === 'offline' ? 'Offline' : syncState === 'conflict' ? 'Newer changes found' : 'Retry sync'}</button>
             : <span className={`sync-state ${syncState}`}><Cloud size={14} /> {syncState === 'saved' ? 'Saved' : 'Saving…'}</span>)}
@@ -1136,9 +1158,9 @@ function App() {
         </header>
 
         <div className="page">
-          {view === 'home' && <Home displayName={greetingName} inventory={inventory} counts={counts} urgentItems={urgentItems} recipes={recipeMatches} guidance={recipeGuidance} mealReminders={todayMealReminders} readyCount={readyCount} groceryCount={grocery.filter((item) => !item.checked).length} setView={setView} openKitchen={(category = 'All') => { setKitchenLocation('all'); setKitchenFoodGroup(category === 'Dairy' ? 'Dairy & alternatives' : category === 'Pantry' ? 'All' : category); setView('kitchen') }} setSelectedRecipe={setSelectedRecipe} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'recommendation')} />}
-          {view === 'kitchen' && <Kitchen inventory={inventory} storageAreas={storageAreas} locationId={kitchenLocation} setLocationId={setKitchenLocation} foodGroup={kitchenFoodGroup} setFoodGroup={setKitchenFoodGroup} syncState={session ? syncState : 'saved'} isOnline={isOnline} onRetry={retrySync} onAdd={() => setAddOpen(true)} onEdit={setEditingItem} onRestock={restockIngredient} onDelete={(item) => { setInventory((current) => current.filter((entry) => entry.id !== item.id)); offerUndo(`${item.name} deleted`, () => setInventory((current) => current.some((entry) => entry.id === item.id) ? current : [...current, item]), `${item.name} restored`, ['inventory']) }} />}
-          {view === 'recipes' && <Recipes recipes={recipeMatches} guidance={recipeGuidance} cookingHistory={cookingHistory} inventory={inventory} preferences={foodPreferences} accessToken={session?.access_token || ''} savedExternalIds={customRecipes.flatMap((recipe) => recipe.externalId ? [recipe.externalId] : [])} setSelectedRecipe={setSelectedRecipe} onRemoveHistory={removeCookingHistory} onAdd={() => setRecipeEditor({ owner: recipeDraftOwner })} onSaveDiscovered={saveDiscoveredRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'Discover')} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onOpenKitchen={() => { setKitchenLocation('all'); setKitchenFoodGroup('All'); setView('kitchen') }} />}
+          {view === 'home' && <Home displayName={greetingName} inventory={inventory} storageAreas={storageAreas} onEdit={setEditingItem} onAdd={() => setAddOpen(true)} urgentItems={urgentItems} recipes={recipeMatches} guidance={recipeGuidance} mealReminders={todayMealReminders} readyCount={readyCount} groceryCount={grocery.filter((item) => !item.checked).length} setView={setView} openKitchen={openKitchen} setSelectedRecipe={setSelectedRecipe} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'recommendation')} />}
+          {view === 'kitchen' && <Kitchen inventory={inventory} storageAreas={storageAreas} entry={entry} key={entry.key} syncState={session ? syncState : 'saved'} isOnline={isOnline} onRetry={retrySync} onAdd={() => setAddOpen(true)} onEdit={setEditingItem} onRestock={restockIngredient} onDelete={(item) => { setInventory((current) => current.filter((entry) => entry.id !== item.id)); offerUndo(`${item.name} deleted`, () => setInventory((current) => current.some((entry) => entry.id === item.id) ? current : [...current, item]), `${item.name} restored`, ['inventory']) }} />}
+          {view === 'recipes' && <Recipes recipes={recipeMatches} guidance={recipeGuidance} cookingHistory={cookingHistory} inventory={inventory} preferences={foodPreferences} accessToken={session?.access_token || ''} savedExternalIds={customRecipes.flatMap((recipe) => recipe.externalId ? [recipe.externalId] : [])} setSelectedRecipe={setSelectedRecipe} onRemoveHistory={removeCookingHistory} onAdd={() => setRecipeEditor({ owner: recipeDraftOwner })} onSaveDiscovered={saveDiscoveredRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'Discover')} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onOpenKitchen={() => openKitchen()} />}
           {view === 'planner' && <MealPlanner recipes={recipeMatches} inventory={inventory} entries={mealPlan} templates={mealPlanTemplates} setEntries={setMealPlan} setTemplates={updateMealPlanTemplates} onDeleteTemplate={removeMealPlanTemplate} onAddToGrocery={(items) => reviewGrocery(items, 'meal plan')} notify={notify} offerUndo={offerUndo} />}
           {view === 'grocery' && <Grocery grocery={grocery} newGroceryIds={visibleNewGroceryIds} stapleGroups={stapleGroups} staples={staples} inventory={inventory} storageAreas={storageAreas} rememberedProducts={productMemory} householdId={householdId} accessToken={session?.access_token || ''} syncState={session ? syncState : 'saved'} isOnline={isOnline} onRetry={retrySync} setGrocery={setGrocery} setStapleGroups={setStapleGroups} setStaples={setStaples} setInventory={setInventory} onReviewItems={reviewGrocery} onRememberProducts={(items) => setProductMemory((current) => rememberHouseholdProducts(current, items))} notify={notify} offerUndo={offerUndo} />}
           {view === 'settings' && <SettingsPage session={session} householdId={householdId} displayName={displayName} preferences={foodPreferences} reminderPreferences={mealReminderPreferences} storageAreas={storageAreas} inventory={inventory} syncState={syncState} isOnline={isOnline} inventoryCount={inventory.length} groceryCount={grocery.length} onRetry={retrySync} onResetPassword={sendPasswordReset} onUpdateName={updateProfileName} onUpdatePreferences={updateFoodPreferences} onUpdateReminderPreferences={setMealReminderPreferences} onUpdateStorageAreas={updateStorageAreas} onArchiveStorageArea={archiveStorageArea} onActivateHousehold={activateHousehold} onJoinHousehold={joinSharedHousehold} onOpenFeedback={() => setFeedbackOpen(true)} onSignOut={leaveAccount} />}
@@ -1161,8 +1183,8 @@ function App() {
   )
 }
 
-function NavButton({ active, icon, label, badge, newBadge, className = '', onClick }: { active: boolean; icon: React.ReactNode; label: string; badge?: number; newBadge?: number; className?: string; onClick: () => void }) {
-  return <button className={`nav-item${active ? ' active' : ''}${className ? ` ${className}` : ''}`} onClick={onClick} aria-label={label}>{icon}<span>{label}</span>{newBadge ? <b className="nav-new-badge">{newBadge} new</b> : badge !== undefined && <em>{badge}</em>}</button>
+function NavButton({ active, icon, label, shortLabel, badge, newBadge, className = '', onClick }: { active: boolean; icon: React.ReactNode; label: string; shortLabel?: string; badge?: number; newBadge?: number; className?: string; onClick: () => void }) {
+  return <button className={`nav-item${active ? ' active' : ''}${className ? ` ${className}` : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined} aria-label={label} title={label}>{icon}<span>{label}</span>{shortLabel && <span className="short-label">{shortLabel}</span>}{newBadge ? <b className="nav-new-badge">{newBadge} new</b> : badge !== undefined && <em>{badge}</em>}</button>
 }
 
 function NumberField({ value, onValueChange, onEmpty, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> & { value: number; onValueChange: (value: number) => void; onEmpty?: () => void }) {
@@ -1179,18 +1201,31 @@ function NumberField({ value, onValueChange, onEmpty, ...props }: Omit<React.Inp
   }} />
 }
 
-function Home({ displayName, inventory, counts, urgentItems, recipes, guidance, mealReminders, readyCount, groceryCount, setView, openKitchen, setSelectedRecipe, onRecipeAction, onPlanRecipe, onAddToGrocery }: {
+function Home({ displayName, inventory, storageAreas, onEdit, onAdd, urgentItems, recipes, guidance, mealReminders, readyCount, groceryCount, setView, openKitchen, setSelectedRecipe, onRecipeAction, onPlanRecipe, onAddToGrocery }: {
   displayName: string;
-  inventory: InventoryItem[]; counts: { category: Category; count: number }[]; urgentItems: InventoryItem[]; recipes: RecipeMatch[];
-  guidance: RecommendationGuidance | null; mealReminders: MealReminder[]; readyCount: number; groceryCount: number; setView: (view: View) => void; openKitchen: (category?: 'All' | Category) => void; setSelectedRecipe: (recipe: RecipeMatch) => void;
+  inventory: InventoryItem[]; storageAreas: StorageArea[]; onEdit: (item: InventoryItem) => void; onAdd: () => void; urgentItems: InventoryItem[]; recipes: RecipeMatch[];
+  guidance: RecommendationGuidance | null; mealReminders: MealReminder[]; readyCount: number; groceryCount: number; setView: (view: View) => void; openKitchen: (options?: KitchenEntry) => void; setSelectedRecipe: (recipe: RecipeMatch) => void;
   onRecipeAction: (recipe: RecipeMatch) => void; onPlanRecipe: (recipe: RecipeMatch) => void; onAddToGrocery: (items: GroceryItem[]) => void
 }) {
   const best = recipes[0]
   const activeReminder = mealReminders.find((reminder) => reminder.due)
-  return <>
+  const areas = activeStorageAreas(storageAreas).map(area => ({
+    ...area, items: inventory.filter(item => itemAreaId(item) === area.id),
+  })).filter(area => area.items.length)
+  const overdue = urgentItems.filter(item => Number(daysUntilExpiration(item)) < 0).length
+  const upcoming = urgentItems.length - overdue
+  const summary = [
+    overdue && `${overdue} past due`,
+    upcoming && `${upcoming} due within 3 days`,
+  ].filter(Boolean).join(' · ')
+
+  return <div className="overview">
     <section className="welcome">
-      <div><span className="eyebrow">{new Date().toLocaleDateString([], { weekday: 'long' })}, your kitchen at a glance</span><h1>{getGreeting()}, {displayName}.</h1><p>Everything looks good. A few ingredients are asking to be used soon.</p></div>
-      <div className="fresh-score"><span><Leaf size={18} /></span><div><small>Kitchen freshness</small><strong>86%</strong></div></div>
+      <div>
+        <h1>{getGreeting()}, {displayName}.</h1>
+        <p>{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      </div>
+      <button className="primary-button" onClick={onAdd}><Plus size={18} /> Add ingredients</button>
     </section>
 
     {mealReminders.length > 0 && <section className={`meal-reminder-panel panel${activeReminder ? ' active' : ''}`}>
@@ -1199,34 +1234,58 @@ function Home({ displayName, inventory, counts, urgentItems, recipes, guidance, 
     </section>}
 
     <section className="status-grid">
-      <article className="kitchen-card panel">
-        <div className="section-heading"><div><span className="eyebrow">Kitchen status</span><h2>{inventory.length} ingredients at home</h2></div><button className="text-button" onClick={() => openKitchen()}>See everything <ArrowRight size={15} /></button></div>
-        <div className="category-grid">{counts.filter((entry) => entry.count > 0).map(({ category, count }) => <button key={category} onClick={() => openKitchen(category)}><span>{categoryEmoji[category]}</span><strong>{count}</strong><small>{category}</small></button>)}</div>
+      <article className="overview-panel">
+        <div className="section-heading">
+          <h2>Use-by dates</h2>
+          <button className="text-button" onClick={() => openKitchen({ attention: !!urgentItems.length })}>
+            {urgentItems.length ? 'Review all' : 'Open kitchen'} <ArrowRight size={15} />
+          </button>
+        </div>
+        <p>{summary || (inventory.length ? 'No dates due in the next 3 days' : 'No dates to review yet')}</p>
+        {urgentItems.slice(0, 3).map(item => (
+          <button className="overview-row" key={item.id} onClick={() => onEdit(item)}>
+            <span aria-hidden="true">{item.emoji}</span>
+            <strong>{item.name}</strong>
+            <Freshness item={item} />
+            <ChevronRight size={16} />
+          </button>
+        ))}
+        {!urgentItems.length && <p className="overview-hint">Add a use-by date to an ingredient to see it here when it’s due.</p>}
       </article>
 
-      <article className="urgent-card panel">
-        <div className="section-heading"><div><span className="eyebrow warning"><TriangleAlert size={13} /> Use soon</span><h2>Give these a plan</h2></div></div>
-        <div className="urgent-list">{urgentItems.slice(0, 3).map((item) => {
-          const days = daysUntilExpiration(item) ?? 0
-          const overdue = Math.abs(days)
-          return <div key={item.id}><span className="food-icon">{item.emoji}</span><p><strong>{item.name}</strong><small>{days < 0 ? `${overdue} day${overdue === 1 ? '' : 's'} past use-by` : days === 0 ? 'Use today' : `${days} day${days === 1 ? '' : 's'} left`}</small></p><span className={`day-pill day-${Math.min(Math.max(days, 0), 3)}`}>{days < 0 ? `${overdue}d late` : `${days}d`}</span></div>
-        })}</div>
-        <button className="soft-button" onClick={() => setView('recipes')}>Find recipes that use these <ArrowRight size={15} /></button>
+      <article className="overview-panel">
+        <div className="section-heading">
+          <h2>At home</h2>
+          <button className="text-button" onClick={() => openKitchen()}>View kitchen <ArrowRight size={15} /></button>
+        </div>
+        <p>{inventory.length} ingredient{inventory.length !== 1 && 's'}</p>
+        {areas.slice(0, 3).map(({ id, name, condition, items }) => {
+          const Icon = condition === 'chilled' ? Refrigerator : condition === 'frozen' ? Snowflake : Archive
+          return <button className="overview-row" key={id} onClick={() => openKitchen({ area: id })}>
+            <Icon size={19} />
+            <strong>{name}</strong>
+            <span className="area-preview" aria-hidden="true">{items.slice(0, 3).map(item => item.emoji).join(' ')}</span>
+            <span>{items.length}</span>
+            <ChevronRight size={16} />
+          </button>
+        })}
+        {areas.length > 3 && <button className="text-button" onClick={() => openKitchen()}>See all storage areas</button>}
+        {!areas.length && <p className="overview-hint">{inventory.length ? 'Open your kitchen to review other storage.' : 'Add your first ingredient to start organizing your fridge, freezer and pantry.'}</p>}
       </article>
     </section>
 
     <section className="cook-section">
-      <div className="section-heading"><div><span className="eyebrow">Recommended for you</span><h2>What fits your kitchen now?</h2></div><button className="text-button" onClick={() => setView('recipes')}>Explore all {recipes.length} <ArrowRight size={15} /></button></div>
-      {guidance && <RecommendationNudge guidance={guidance} onAddToGrocery={onAddToGrocery} onOpenKitchen={() => openKitchen('All')} onAddRecipe={() => setView('recipes')} />}
+      <div className="section-heading"><h2>What can I make?</h2><button className="text-button" onClick={() => setView('recipes')}>All recipes <ArrowRight size={15} /></button></div>
+      {guidance && <RecommendationNudge guidance={guidance} onAddToGrocery={onAddToGrocery} onOpenKitchen={() => openKitchen()} onAddRecipe={() => setView('recipes')} />}
       <div className="recipe-grid">{recipes.slice(0, 3).map((recipe, index) => <RecipeCard key={recipe.id} recipe={recipe} featured={index === 0} onClick={() => setSelectedRecipe(recipe)} onPrimary={() => onRecipeAction(recipe)} onPlan={() => onPlanRecipe(recipe)} />)}</div>
     </section>
 
     <section className="quick-stats">
-      <div><span className="stat-icon green"><ChefHat /></span><p><strong>{readyCount} recipes</strong><small>ready without a grocery run</small></p></div>
-      <div><span className="stat-icon gold"><Clock3 /></span><p><strong>{best?.time || 0} min</strong><small>to your best match tonight</small></p></div>
-      <button onClick={() => setView('grocery')}><span className="stat-icon berry"><ShoppingBasket /></span><p><strong>{groceryCount || 'No'} items</strong><small>{groceryCount ? 'waiting on your grocery list' : 'your grocery list is clear'}</small></p><ArrowRight /></button>
+      <div><span className="stat-icon green"><ChefHat /></span><p><strong>{readyCount} {readyCount === 1 ? 'recipe' : 'recipes'}</strong><small>ready without a grocery run</small></p></div>
+      <div><span className="stat-icon gold"><Clock3 /></span><p><strong>{best ? `${best.time} min` : 'No recipes'}</strong><small>{best ? 'for your top match' : 'Add a recipe to get started'}</small></p></div>
+      <button onClick={() => setView('grocery')}><span className="stat-icon berry"><ShoppingBasket /></span><p><strong>{groceryCount} {groceryCount === 1 ? 'item' : 'items'}</strong><small>{groceryCount ? 'waiting on your grocery list' : 'your grocery list is clear'}</small></p><ArrowRight /></button>
     </section>
-  </>
+  </div>
 }
 
 function RecipeCard({ recipe, featured, onClick, onPrimary, onPlan }: { recipe: RecipeMatch; featured?: boolean; onClick: () => void; onPrimary: () => void; onPlan: () => void }) {
@@ -1259,26 +1318,39 @@ function RecommendationPlanner({ recipe, onClose, onPlan }: { recipe: RecipeMatc
   return <div className="modal-backdrop" onMouseDown={onClose}><form className="modal recommendation-planner" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">Plan from a recommendation</span><h2>Add {recipe.name}</h2><p>Choose when this meal fits your week.</p></div><button type="button" onClick={onClose} aria-label="Close meal planner"><X /></button></div><div className="recommendation-plan-recipe"><span>{recipe.imageUrl ? <img src={recipe.imageUrl} alt="" /> : recipe.emoji}</span><p><strong>{recipe.name}</strong><small>{recipe.time} min · {recipe.missing.length ? `${recipe.missing.length} missing` : 'Kitchen ready'}</small></p></div><div className="form-row"><label>Date<input type="date" min={today} value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Meal<select value={mealSlot} onChange={(event) => setMealSlot(event.target.value as MealSlot)}>{mealSlots.map((slot) => <option key={slot.value} value={slot.value}>{slot.label}</option>)}</select></label></div><label>Servings<NumberField min="1" max="24" value={servings} onValueChange={setServings} /></label><button className="submit-button" type="submit"><CalendarDays /> Add to meal plan</button></form></div>
 }
 
-function Kitchen({ inventory, storageAreas, locationId, setLocationId, foodGroup, setFoodGroup, syncState, isOnline, onRetry, onAdd, onEdit, onRestock, onDelete }: { inventory: InventoryItem[]; storageAreas: StorageArea[]; locationId: string; setLocationId: (id: string) => void; foodGroup: KitchenFoodGroup; setFoodGroup: (group: KitchenFoodGroup) => void; syncState: SyncState; isOnline: boolean; onRetry: () => void; onAdd: () => void; onEdit: (item: InventoryItem) => void; onRestock: (item: InventoryItem) => void; onDelete: (item: InventoryItem) => void }) {
+function Kitchen({ inventory, storageAreas, entry, syncState, isOnline, onRetry, onAdd, onEdit, onRestock, onDelete }: { inventory: InventoryItem[]; storageAreas: StorageArea[]; entry: KitchenEntry; syncState: SyncState; isOnline: boolean; onRetry: () => void; onAdd: () => void; onEdit: (item: InventoryItem) => void; onRestock: (item: InventoryItem) => void; onDelete: (item: InventoryItem) => void }) {
   const [query, setQuery] = useState('')
-  const [attentionOnly, setAttentionOnly] = useState(false)
+  const [locationId, setLocationId] = useState(entry.area ?? 'all')
+  const [foodGroup, setFoodGroup] = useState<KitchenFoodGroup>('All')
+  const [attentionOnly, setAttentionOnly] = useState(!!entry.attention)
+  const searchInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (entry.search) searchInput.current?.focus()
+  }, [entry])
   const [openActions, setOpenActions] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const areas = activeStorageAreas(storageAreas)
-  const itemAreaId = (item: InventoryItem) => currentStorageAreaId(item.storageAreaId || item.location.toLowerCase())
-  const searched = inventory.filter((item) => {
-    const profile = getFoodIntelligence(item.name)?.profile
-    const searchable = [item.name, ...(profile?.aliases || [])].join(' ')
-    return normalize(searchable).includes(normalize(query))
+
+  const term = query.trim().toLowerCase()
+  const normalizedTerm = normalize(term)
+  const searched = inventory.filter(item => {
+    if (!term || item.name.toLowerCase().includes(term)) return true
+    const aliases = getFoodIntelligence(item.name)?.profile.aliases || []
+    return [item.name, ...aliases].some(name => name.toLowerCase().includes(term) ||
+      (normalizedTerm && normalize(name).includes(normalizedTerm)))
   })
-  const needsAttention = (item: InventoryItem) => item.freshnessPolicy !== 'none' && (() => {
-    const days = daysUntilExpiration(item)
-    return days !== null && days <= 3
-  })()
-  const filtered = searched.filter((item) => (locationId === 'all' || itemAreaId(item) === locationId) && (foodGroup === 'All' || item.foodGroup === foodGroup) && (!attentionOnly || needsAttention(item)))
-  const locationCounts = Object.fromEntries(areas.map((area) => [area.id, inventory.filter((item) => itemAreaId(item) === area.id).length]))
-  const groupCounts = Object.fromEntries(foodGroups.map((option) => [option, inventory.filter((item) => item.foodGroup === option).length])) as Record<FoodGroup, number>
-  const attentionCount = inventory.filter(needsAttention).length
+
+  // Each filter shows the result count if only that selection changes.
+  const groupOf = (item: InventoryItem) => item.foodGroup || foodGroupForLegacyCategory(item.category)
+  const inLocation = (item: InventoryItem) => locationId === 'all' || itemAreaId(item) === locationId
+  const inGroup = (item: InventoryItem) => foodGroup === 'All' || groupOf(item) === foodGroup
+  const candidates = attentionOnly ? searched.filter(needsAttention) : searched
+  const allLocations = candidates.filter(inGroup)
+  const allGroups = candidates.filter(inLocation)
+  const filtered = allLocations.filter(inLocation)
+  const locationCounts = Object.fromEntries(areas.map(area => [area.id, allLocations.filter(item => itemAreaId(item) === area.id).length]))
+  const groupCounts = Object.fromEntries(foodGroups.map(group => [group, allGroups.filter(item => groupOf(item) === group).length]))
+  const attentionCount = searched.filter(item => inLocation(item) && inGroup(item) && needsAttention(item)).length
   const hasFilters = locationId !== 'all' || foodGroup !== 'All' || query.trim().length > 0 || attentionOnly
   const grouped = areas.map((area) => ({ area, items: filtered.filter((item) => itemAreaId(item) === area.id) })).filter((group) => group.items.length)
   const unassigned = filtered.filter((item) => !areas.some((area) => area.id === itemAreaId(item)))
@@ -1310,9 +1382,9 @@ function Kitchen({ inventory, storageAreas, locationId, setLocationId, foodGroup
   return <section className="inner-page kitchen-page">
     <div className="page-title"><div><span className="eyebrow">Your ingredients</span><h1>My kitchen</h1><p>See what is at home, where it is stored, and what needs attention.</p></div><div className="title-actions"><button className="primary-button" onClick={onAdd}><CirclePlus size={18} /> Add ingredients</button></div></div>
     <KitchenSyncNotice state={syncState} isOnline={isOnline} onRetry={onRetry} />
-    <div className="toolbar kitchen-toolbar"><label><Search size={17} /><input aria-label="Search kitchen ingredients" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ingredients…" /></label><div className="location-filter-row"><div className="filter-tabs" role="group" aria-label="Filter ingredients by storage area"><button className={locationId === 'all' ? 'active' : ''} aria-pressed={locationId === 'all'} onClick={() => setLocationId('all')}><span>All</span><em>{inventory.length}</em></button>{areas.map((area) => <button className={locationId === area.id ? 'active' : ''} aria-pressed={locationId === area.id} onClick={() => setLocationId(area.id)} key={area.id}><span>{area.name}</span><em>{locationCounts[area.id] || 0}</em></button>)}</div><button className={`food-type-filter${foodGroup !== 'All' ? ' active' : ''}`} aria-pressed={foodGroup !== 'All'} onClick={() => setFiltersOpen(true)}><Leaf /> {foodGroup === 'All' ? 'Food type' : foodGroup}</button></div></div>
-    {filtersOpen && <div className="modal-backdrop" onMouseDown={() => setFiltersOpen(false)}><section className="modal food-type-sheet" onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><h2>Filter by food type</h2><p>Location remains the main kitchen view.</p></div><button onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X /></button></div><div className="food-type-options"><button className={foodGroup === 'All' ? 'selected' : ''} onClick={() => { setFoodGroup('All'); setFiltersOpen(false) }}><span>All food types</span><em>{inventory.length}</em></button>{foodGroups.map((group) => <button className={foodGroup === group ? 'selected' : ''} onClick={() => { setFoodGroup(group); setFiltersOpen(false) }} key={group}><span>{group}</span><em>{groupCounts[group]}</em></button>)}</div></section></div>}
-    <div className="kitchen-result-summary" aria-live="polite"><span><strong>{filtered.length}</strong> {filtered.length === 1 ? 'ingredient' : 'ingredients'} shown</span>{attentionCount > 0 && <button type="button" className={`attention-summary${attentionOnly ? ' active' : ''}`} aria-pressed={attentionOnly} onClick={() => setAttentionOnly((current) => !current)}><TriangleAlert /> {attentionOnly ? 'Show all ingredients' : `${attentionCount} ${attentionCount === 1 ? 'needs' : 'need'} attention`}<ArrowRight /></button>}</div>
+    <div className="toolbar kitchen-toolbar"><label><Search size={17} /><input type="search" ref={searchInput} aria-label="Search kitchen ingredients" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ingredients…" /></label><div className="location-filter-row"><div className="filter-tabs" role="group" aria-label="Filter ingredients by storage area"><button className={locationId === 'all' ? 'active' : ''} aria-pressed={locationId === 'all'} onClick={() => setLocationId('all')}><span>All</span><em>{allLocations.length}</em></button>{areas.map((area) => <button className={locationId === area.id ? 'active' : ''} aria-pressed={locationId === area.id} onClick={() => setLocationId(area.id)} key={area.id}><span>{area.name}</span><em>{locationCounts[area.id] || 0}</em></button>)}</div><button className={`food-type-filter${foodGroup !== 'All' ? ' active' : ''}`} aria-pressed={foodGroup !== 'All'} onClick={() => setFiltersOpen(true)}><Leaf /> {foodGroup === 'All' ? 'Food type' : foodGroup}</button></div></div>
+    {filtersOpen && <div className="modal-backdrop" onMouseDown={() => setFiltersOpen(false)}><section className="modal food-type-sheet" onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><h2>Filter by food type</h2><p>Location remains the main kitchen view.</p></div><button onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X /></button></div><div className="food-type-options"><button className={foodGroup === 'All' ? 'selected' : ''} onClick={() => { setFoodGroup('All'); setFiltersOpen(false) }}><span>All food types</span><em>{allGroups.length}</em></button>{foodGroups.map((group) => <button className={foodGroup === group ? 'selected' : ''} onClick={() => { setFoodGroup(group); setFiltersOpen(false) }} key={group}><span>{group}</span><em>{groupCounts[group]}</em></button>)}</div></section></div>}
+    <div className="kitchen-result-summary" aria-live="polite"><span><strong>{filtered.length}</strong> {filtered.length === 1 ? 'ingredient' : 'ingredients'} shown</span>{(attentionOnly || attentionCount > 0) && <button type="button" className={`attention-summary${attentionOnly ? ' active' : ''}`} aria-pressed={attentionOnly} onClick={() => setAttentionOnly((current) => !current)}><TriangleAlert /> {attentionOnly ? 'Clear attention filter' : `${attentionCount} ${attentionCount === 1 ? 'needs' : 'need'} attention`}<ArrowRight /></button>}</div>
     {filtered.length > 0 ? <div className="inventory-location-groups">{grouped.map(({ area, items }) => <section className="inventory-location-group" key={area.id}><header><div><h2>{area.name}</h2><span>{area.condition === 'chilled' ? 'Chilled' : area.condition === 'frozen' ? 'Frozen' : 'Room temperature'}</span></div><em>{items.length} item{items.length === 1 ? '' : 's'}</em></header><div className="inventory-table presence-table panel"><div className="table-head"><span>Ingredient</span><span>Status</span><span>Stored in</span><span>Freshness</span><span>Actions</span></div>{items.map(renderRow)}</div></section>)}</div> : <div className="kitchen-empty panel"><PackageOpen /><strong>{inventory.length ? 'No matching ingredients' : 'Your kitchen is ready to fill'}</strong><p>{inventory.length ? 'Clear the search or filters to see everything at home.' : 'Add the foods you have once, then simply mark them for restocking when they run out.'}</p><div>{hasFilters && <button className="secondary-button" onClick={clearFilters}>Clear filters</button>}<button className="primary-button" onClick={onAdd}><CirclePlus /> Add ingredients</button></div></div>}
   </section>
 }
