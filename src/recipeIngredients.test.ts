@@ -22,3 +22,7 @@ describe('recipe ingredient quick add', () => {
     ])
   })
 })
+
+it('keeps decimals and eighths after list cleanup', () => {
+  expect(parseRecipeIngredients('1.5 cups rice\n2. 0.5 cup milk\n⅛ tsp salt').map(i => i.amount)).toEqual([1.5, .5, .125])
+})

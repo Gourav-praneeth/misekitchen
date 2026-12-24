@@ -80,3 +80,12 @@ describe('matchRecipes', () => {
     expect(recommendationGuidance([], inventory)).toMatchObject({ kind: 'empty', unlockItems: [] })
   })
 })
+
+it('does not label a name-only dish ready or promote a skipped plan', () => {
+  const now = new Date(2026, 11, 24, 11)
+  const [result] = matchRecipes([{ ...recipe, time: 5, ingredients: [] }], [], undefined, {
+    now, mealPlan: [{ id: 'one', mealSlot: 'lunch', servings: 1, date: '2026-12-24', recipeId: recipe.id, status: 'skipped' }],
+  })
+  expect(result.recommendationReasons).toEqual(['Ingredients not added'])
+  expect(result.planned).toBeNull()
+})

@@ -63,7 +63,7 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
       ? Math.round(((recipe.ingredients.length - missing.length) / recipe.ingredients.length) * 100)
       : 0
     const warnings = preferences ? preferenceWarnings(recipe, preferences) : []
-    const plannedEntries = (context.mealPlan || []).filter((entry) => entry.recipeId === recipe.id && entry.date >= today && entry.date <= upcomingDate)
+    const plannedEntries = (context.mealPlan || []).filter((entry) => entry.recipeId === recipe.id && entry.status !== 'skipped' && entry.status !== 'cooked' && entry.date >= today && entry.date <= upcomingDate)
     const planned: RecipeMatch['planned'] = plannedEntries.some((entry) => entry.date === today) ? 'today' : plannedEntries.length ? 'upcoming' : null
     const lastCooked = (context.cookingHistory || [])
       .filter((entry) => entry.recipeId === recipe.id)
@@ -71,17 +71,18 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
     const recentlyCookedDays = lastCooked ? daysSince(lastCooked.cookedAt, now) : null
     const recentPenalty = recentlyCookedDays === null ? 0 : recentlyCookedDays <= 3 ? 28 : recentlyCookedDays <= 7 ? 18 : recentlyCookedDays <= 14 ? 8 : 0
     const timeScore = recipe.time <= 20 ? 8 : recipe.time <= 30 ? 4 : recipe.time >= 60 ? -4 : 0
-    const readyScore = missing.length === 0 ? 14 : 0
+    const readyScore = recipe.ingredients.length && missing.length === 0 ? 14 : 0
     const planScore = planned === 'today' ? 20 : planned === 'upcoming' ? 7 : 0
     const score = available + Math.min(urgent, 3) * 12 + readyScore + timeScore + planScore - recentPenalty - warnings.length * 80
     const recommendationReasons: string[] = []
     if (planned === 'today') recommendationReasons.push("On today's meal plan")
     else if (planned === 'upcoming') recommendationReasons.push('Planned in the next 7 days')
     if (urgent > 0) recommendationReasons.push(`Uses ${urgent} ingredient${urgent === 1 ? '' : 's'} expiring soon`)
-    if (missing.length === 0) recommendationReasons.push('Ready with what you have')
+    if (!recipe.ingredients.length) recommendationReasons.push('Ingredients not added')
+    else if (missing.length === 0) recommendationReasons.push('Ready with what you have')
     else if (missing.length <= 2) recommendationReasons.push(`Only ${missing.length} grocery item${missing.length === 1 ? '' : 's'} needed`)
     else recommendationReasons.push(`${available}% of ingredients ready`)
-    if (recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
+    if (recipe.ingredients.length && recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
     if (recentlyCookedDays !== null && recentlyCookedDays <= 14) recommendationReasons.push(`Cooked ${recentlyCookedDays === 0 ? 'today' : `${recentlyCookedDays} day${recentlyCookedDays === 1 ? '' : 's'} ago`}`)
     return { ...recipe, missing, available, urgent, score, preferenceWarnings: warnings, recommendationReasons, planned, recentlyCookedDays }
   }).sort((a, b) => b.score - a.score || a.time - b.time)

@@ -194,3 +194,12 @@ describe('household collection synchronization', () => {
     expect([...retainExistingGroceryItemIds(current, items)]).toEqual(['still-present'])
   })
 })
+
+it('protects a concurrently filled slot while recovering unrelated offline meals', () => {
+  const a = {id:'a',mealSlot:'lunch' as const,recipeId:'quick-a',date:'2026-12-24',servings:2}
+  const b = {...a,id:'b',mealSlot:'dinner' as const}
+  const remote = {...a,recipeId:'pizza'}
+  const merged = rebasePendingKitchen({...empty,mealPlan:[remote]}, {...empty,mealPlan:[a,b]}, empty)
+  expect(merged.mealPlan).toEqual(expect.arrayContaining([remote,b]))
+  expect(merged.mealPlan).toHaveLength(2)
+})

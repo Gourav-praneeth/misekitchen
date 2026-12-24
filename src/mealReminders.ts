@@ -47,7 +47,7 @@ export function mealRemindersForToday(
   const today = localDateKey(now)
   const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]))
   return entries.flatMap((entry) => {
-    if (entry.date !== today) return []
+    if (entry.date !== today || (entry.status && entry.status !== 'pending')) return []
     const recipe = recipesById.get(entry.recipeId)
     if (!recipe) return []
     const scheduledAt = dateAtTime(now, preferences.times[entry.mealSlot])

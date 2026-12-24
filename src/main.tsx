@@ -4,6 +4,7 @@ import App from './App'
 import ErrorBoundary from './ErrorBoundary'
 import './styles.css'
 import './interface.css'
+import './meals.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

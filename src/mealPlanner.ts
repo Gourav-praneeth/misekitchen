@@ -42,12 +42,17 @@ export function mealPlanEntryId(date: string, mealSlot: MealSlot) {
   return `${mealSlot}-${date}`
 }
 
+function freshCopy(entry: MealPlanEntry, date: string): MealPlanEntry {
+  return { date, id: mealPlanEntryId(date, entry.mealSlot), recipeId: entry.recipeId,
+    servings: entry.servings, mealSlot: entry.mealSlot }
+}
+
 export function copyMealPlanDay(entries: MealPlanEntry[], sourceDate: string, targetDate: string) {
   const source = entries.filter((entry) => entry.date === sourceDate)
   if (!source.length || sourceDate === targetDate) return entries
   return [
     ...entries.filter((entry) => entry.date !== targetDate),
-    ...source.map((entry) => ({ ...entry, id: mealPlanEntryId(targetDate, entry.mealSlot), date: targetDate })),
+    ...source.map((entry) => freshCopy(entry, targetDate)),
   ]
 }
 
@@ -57,9 +62,10 @@ export function repeatMealPlanWeek(entries: MealPlanEntry[], sourceWeekStart: Da
   const source = entries.filter((entry) => sourceDates.includes(entry.date))
   const copied = source.map((entry) => {
     const targetDate = targetDates[sourceDates.indexOf(entry.date)]
-    return { ...entry, id: mealPlanEntryId(targetDate, entry.mealSlot), date: targetDate }
+    return freshCopy(entry, targetDate)
   })
-  return [...entries.filter((entry) => !targetDates.includes(entry.date)), ...copied]
+  return [...entries, ...copied.filter(copy => !entries.some(existing =>
+    existing.date === copy.date && existing.mealSlot === copy.mealSlot))]
 }
 
 export function mealPlanTemplateFromWeek(id: string, name: string, entries: MealPlanEntry[], sourceWeekStart: Date): MealPlanTemplate {
@@ -87,6 +93,7 @@ export function applyMealPlanTemplate(entries: MealPlanEntry[], template: MealPl
 export function groceryForMealPlan(entries: MealPlanEntry[], recipes: Recipe[], inventory: InventoryItem[]): GroceryItem[] {
   const needs: Array<{ name: string; unit: string; amount: number }> = []
   entries.forEach((entry) => {
+    if (entry.status === 'cooked' || entry.status === 'skipped') return
     const recipe = recipes.find((candidate) => candidate.id === entry.recipeId)
     if (!recipe) return
     const scale = entry.servings / recipe.servings
@@ -100,6 +107,6 @@ export function groceryForMealPlan(entries: MealPlanEntry[], recipes: Recipe[], 
 
   return needs.flatMap((needed) => {
     if (hasIngredient(inventory, needed)) return []
-    return [{ name: needed.name, unit: needed.unit, amount: Number(needed.amount.toFixed(2)), checked: false }]
+    return [{ name: needed.name, unit: needed.unit, amount: Number(needed.amount.toFixed(3)), checked: false }]
   })
 }

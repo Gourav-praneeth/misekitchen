@@ -61,7 +61,9 @@ function parseAmount(rawAmount?: string) {
 
 function cleanReceiptLine(value: string) {
   return value
-    .replace(/^\s*(?:[-*•]|\[.?\]|\d+[.)])\s*/, '')
+    .replace(/([0-9]?)([⅛¼⅓½⅔¾⅜⅝⅞])/g, (_, whole, part: string) =>
+      (whole ? whole + ' ' : '') + part.normalize('NFKC').replace('⁄', '/'))
+    .replace(/^\s*(?:[-*•]|\[.?\]|\d+[.)](?=\s))\s*/, '')
     .replace(/^\d{5,}\s+/, '')
     .replace(/\s+\$\d+(?:\.\d{2})?\s*$/, '')
     .trim()

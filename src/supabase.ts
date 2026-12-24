@@ -185,7 +185,7 @@ export async function loadCloudKitchen(householdId: string) {
       id: row.id, groupId: row.group_id, name: row.name, amount: Number(row.amount), unit: row.unit, sortOrder: Number(row.sort_order),
     })) as GroceryStaple[],
     recipes: (recipeResult.data || []).map((row) => ({
-      id: row.id, name: row.name, description: row.description, time: row.time_minutes,
+      id: row.id, lastUsed:row.last_used ?? undefined, name: row.name, description: row.description, time: row.time_minutes,
       servings: row.servings, protein: Number(row.protein_grams), accent: row.accent,
       emoji: row.emoji, ingredients: row.ingredients as RecipeIngredient[],
       instructions: row.instructions as string[], source: (row.recipe_source || 'user') as Recipe['source'],
@@ -194,6 +194,8 @@ export async function loadCloudKitchen(householdId: string) {
     mealPlan: (mealPlanResult.data || []).map((row) => ({
       id: row.id, date: row.plan_date, recipeId: row.recipe_id,
       servings: Number(row.servings), mealSlot: row.meal_slot,
+      occurrence: row.occurrence ?? undefined, status: row.meal_status ?? 'pending',
+      completion: row.completion ?? undefined,
     })) as MealPlanEntry[],
     mealPlanTemplates: (templateResult.data || []).map((row) => ({
       id: row.id, name: row.name, entries: row.entries,
@@ -285,70 +287,64 @@ async function deleteSnapshotRows(table: string, householdId: string, currentIds
   if (error) throw error
 }
 
-export async function saveMealPlanSnapshot(householdId: string, entries: MealPlanEntry[], previousEntries?: MealPlanEntry[], force = false) {
-  if (!supabase) return
-  const rows = entries.map((entry) => ({
-    household_id: householdId, id: entry.id, plan_date: entry.date,
-    recipe_id: entry.recipeId, servings: entry.servings, meal_slot: entry.mealSlot,
-  }))
-  const previousRows = previousEntries?.map((entry) => ({
-    household_id: householdId, id: entry.id, plan_date: entry.date,
-    recipe_id: entry.recipeId, servings: entry.servings, meal_slot: entry.mealSlot,
-  }))
-  const upserts = changedSnapshotRows(rows, previousRows, force)
-  if (upserts.length) {
-    const { error } = await supabase.from('meal_plan_entries').upsert(upserts, { onConflict: 'household_id,id' })
-    if (error) throw error
-  }
-  await deleteSnapshotRows('meal_plan_entries', householdId, rows.map((row) => row.id), previousRows?.map((row) => row.id))
+function slotVersion(e?: MealPlanEntry) {
+  return e
+    ? {
+        recipeId: e.recipeId,
+        servings: e.servings,
+        occurrence: e.occurrence ?? null,
+        status: e.status || 'pending',
+        completedAt: e.completion?.cookedAt ?? null,
+      }
+    : null
 }
 
-export async function saveMealPlanTemplateSnapshot(householdId: string, templates: MealPlanTemplate[], previousTemplates?: MealPlanTemplate[], force = false) {
+async function saveMealWorkspace(
+  kitchen: string,
+  next: CollaborativeKitchenSnapshot,
+  previous: CollaborativeKitchenSnapshot | null | undefined,
+  selected: Set<KitchenCollection>,
+  forced: Set<KitchenCollection>,
+) {
   if (!supabase) return
-  const rows = templates.map((template) => ({
-    household_id: householdId, id: template.id, name: template.name, entries: template.entries,
-  }))
-  const previousRows = previousTemplates?.map((template) => ({
-    household_id: householdId, id: template.id, name: template.name, entries: template.entries,
-  }))
-  const upserts = changedSnapshotRows(rows, previousRows, force)
-  if (upserts.length) {
-    const { error } = await supabase.from('meal_plan_templates').upsert(upserts, { onConflict: 'household_id,id' })
-    if (error) throw error
+  const old = new Map(previous?.mealPlan.map((e) => [e.id, e]))
+  const slots = selected.has('mealPlan')
+    ? [
+        ...changedSnapshotRows(next.mealPlan, previous?.mealPlan, forced.has('mealPlan')).map((e) => ({
+          id: e.id,
+          date: e.date,
+          mealSlot: e.mealSlot,
+          before: slotVersion(old.get(e.id)),
+          after: slotVersion(e),
+          completion: e.completion,
+        })),
+        ...removedSnapshotRowIds(next.mealPlan, previous?.mealPlan).map((id) => ({
+          id,
+          before: slotVersion(old.get(id)),
+          after: null,
+        })),
+      ]
+    : []
+  const changes = {
+    slots,
+    recipes: selected.has('recipes') ? changedSnapshotRows(next.recipes, previous?.recipes, forced.has('recipes')) : [],
+    removedRecipes: selected.has('recipes') ? removedSnapshotRowIds(next.recipes, previous?.recipes) : [],
+    templates: selected.has('mealPlanTemplates')
+      ? changedSnapshotRows(next.mealPlanTemplates, previous?.mealPlanTemplates, forced.has('mealPlanTemplates'))
+      : [],
+    removedTemplates: selected.has('mealPlanTemplates')
+      ? removedSnapshotRowIds(next.mealPlanTemplates, previous?.mealPlanTemplates)
+      : [],
   }
-  await deleteSnapshotRows('meal_plan_templates', householdId, rows.map((row) => row.id), previousRows?.map((row) => row.id))
+  if (!Object.values(changes).some((rows) => rows.length)) return
+  const { error } = await supabase.rpc('save_meal_workspace', { kitchen, changes })
+  if (error) throw error
 }
 
 export async function deleteMealPlanTemplate(householdId: string, templateId: string) {
   if (!supabase) return
   const { error } = await supabase.from('meal_plan_templates').delete().eq('household_id', householdId).eq('id', templateId)
   if (error) throw error
-}
-
-export async function saveRecipeSnapshot(householdId: string, items: Recipe[], previousItems?: Recipe[], force = false) {
-  if (!supabase) return
-  const rows = items.map((item) => ({
-    household_id: householdId, id: item.id, name: item.name, description: item.description,
-    time_minutes: item.time, servings: item.servings, protein_grams: item.protein,
-    accent: item.accent, emoji: item.emoji, ingredients: item.ingredients,
-    instructions: item.instructions || [],
-    recipe_source: item.source === 'spoonacular' ? 'spoonacular' : 'user',
-    external_id: item.externalId || null, source_url: item.sourceUrl || null, image_url: item.imageUrl || null,
-  }))
-  const previousRows = previousItems?.map((item) => ({
-    household_id: householdId, id: item.id, name: item.name, description: item.description,
-    time_minutes: item.time, servings: item.servings, protein_grams: item.protein,
-    accent: item.accent, emoji: item.emoji, ingredients: item.ingredients,
-    instructions: item.instructions || [],
-    recipe_source: item.source === 'spoonacular' ? 'spoonacular' : 'user',
-    external_id: item.externalId || null, source_url: item.sourceUrl || null, image_url: item.imageUrl || null,
-  }))
-  const upserts = changedSnapshotRows(rows, previousRows, force)
-  if (upserts.length) {
-    const { error } = await supabase.from('household_recipes').upsert(upserts, { onConflict: 'household_id,id' })
-    if (error) throw error
-  }
-  await deleteSnapshotRows('household_recipes', householdId, rows.map((row) => row.id), previousRows?.map((row) => row.id))
 }
 
 export async function markHouseholdInitialized(householdId: string) {
@@ -541,9 +537,7 @@ export async function saveKitchenSnapshot(
     ...(selected.has('inventory') ? [['inventory', saveInventorySnapshot(householdId, snapshot.inventory, previous?.inventory, forced.has('inventory'))] as const] : []),
     ...(selected.has('grocery') ? [['grocery list', saveGrocerySnapshot(householdId, snapshot.grocery, previous?.grocery, forced.has('grocery'))] as const] : []),
     ...(selected.has('staples') ? [['staples', saveStaplesSnapshot(householdId, snapshot.stapleGroups, snapshot.staples, previous?.stapleGroups, previous?.staples, forced.has('staples'))] as const] : []),
-    ...(selected.has('recipes') ? [['recipes', saveRecipeSnapshot(householdId, snapshot.recipes, previous?.recipes, forced.has('recipes'))] as const] : []),
-    ...(selected.has('mealPlan') ? [['meal plan', saveMealPlanSnapshot(householdId, snapshot.mealPlan, previous?.mealPlan, forced.has('mealPlan'))] as const] : []),
-    ...(selected.has('mealPlanTemplates') ? [['meal plan templates', saveMealPlanTemplateSnapshot(householdId, snapshot.mealPlanTemplates, previous?.mealPlanTemplates, forced.has('mealPlanTemplates'))] as const] : []),
+    ['recipes and plans',saveMealWorkspace(householdId,snapshot,previous,selected,forced)],
   ]
   const results = await Promise.allSettled(operations.map(([, operation]) => operation))
   const failures = results.flatMap((result, index) => result.status === 'rejected'

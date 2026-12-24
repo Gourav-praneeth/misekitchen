@@ -56,7 +56,7 @@ describe('weekly meal planning', () => {
       { id: 'old-next-week', date: '2026-10-12', recipeId: 'old', servings: 4, mealSlot: 'dinner' },
     ]
     expect(repeatMealPlanWeek(entries, new Date(2026, 9, 5))).toEqual([
-      entries[0], entries[1],
+      ...entries,
       { id: 'breakfast-2026-10-12', date: '2026-10-12', recipeId: 'oats', servings: 1, mealSlot: 'breakfast' },
       { id: 'lunch-2026-10-14', date: '2026-10-14', recipeId: 'salad', servings: 2, mealSlot: 'lunch' },
     ])
@@ -93,4 +93,13 @@ describe('weekly meal planning', () => {
       { id: 'dinner-2026-10-14', date: '2026-10-14', recipeId: 'tacos', servings: 4, mealSlot: 'dinner' },
     ])
   })
+})
+
+it('repeats once, preserving occupied slots and resetting completion', () => {
+  const source: MealPlanEntry = { id:'a', date:'2026-10-05', mealSlot:'lunch', recipeId:'rice', servings:3, status:'cooked' }
+  const week = new Date(2026,9,5)
+  const copied = repeatMealPlanWeek([source], week)
+  expect(copied[1].status).toBeUndefined()
+  const occupied = [source, {...copied[1], recipeId:'pizza'}]
+  expect(repeatMealPlanWeek(occupied, week)).toEqual(occupied)
 })

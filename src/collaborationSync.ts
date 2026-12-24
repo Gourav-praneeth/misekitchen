@@ -58,13 +58,15 @@ export function rebasePendingKitchen(
   pending: CollaborativeKitchenSnapshot,
   cached?: CollaborativeKitchenSnapshot | null,
 ): CollaborativeKitchenSnapshot {
+  const conflicts = mealConflicts(latest.mealPlan,pending.mealPlan,cached?.mealPlan)
+  const merged = mergePendingRows(latest.mealPlan,pending.mealPlan,cached?.mealPlan)
   return {
     inventory: mergePendingRows(latest.inventory, pending.inventory, cached?.inventory),
     grocery: mergePendingRows(latest.grocery, pending.grocery, cached?.grocery),
     stapleGroups: mergePendingRows(latest.stapleGroups, pending.stapleGroups, cached?.stapleGroups),
     staples: mergePendingRows(latest.staples, pending.staples, cached?.staples),
     recipes: mergePendingRows(latest.recipes, pending.recipes, cached?.recipes),
-    mealPlan: mergePendingRows(latest.mealPlan, pending.mealPlan, cached?.mealPlan),
+    mealPlan: [...merged.filter(e=>!conflicts.has(e.id)),...latest.mealPlan.filter(e=>conflicts.has(e.id))],
     mealPlanTemplates: mergePendingRows(latest.mealPlanTemplates, pending.mealPlanTemplates, cached?.mealPlanTemplates),
   }
 }
@@ -153,4 +155,24 @@ export function unseenGroceryItemIds(items: GroceryItem[], userId: string, lastS
 export function retainExistingGroceryItemIds(ids: Set<string>, items: GroceryItem[]) {
   const existingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []))
   return new Set([...ids].filter((id) => existingIds.has(id)))
+}
+
+// Slots are shared, so never silently replace a meal that changed while offline.
+export function mealConflicts(latest: MealPlanEntry[], pending: MealPlanEntry[], cached?: MealPlanEntry[]) {
+  const versions = (entries: MealPlanEntry[]) =>
+    new Map(
+      entries.map((e) => [
+        e.id,
+        JSON.stringify([e.recipeId, e.servings, e.occurrence, e.status || 'pending', e.completion?.cookedAt]),
+      ]),
+    )
+  const cloud = versions(latest),
+    local = versions(pending),
+    base = versions(cached || [])
+  return new Set(
+    [...new Set([...cloud.keys(), ...local.keys(), ...base.keys()])].filter((id) => {
+      if (!cached && (!local.has(id) || !cloud.has(id))) return false
+      return cloud.get(id) !== base.get(id) && local.get(id) !== base.get(id) && cloud.get(id) !== local.get(id)
+    }),
+  )
 }

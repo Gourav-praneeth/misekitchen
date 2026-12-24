@@ -57,6 +57,7 @@ export type RecipeIngredient = {
 }
 
 export type Recipe = {
+  lastUsed?: string
   id: string
   name: string
   description: string
@@ -120,6 +121,9 @@ export type GroceryStaple = RecipeIngredient & {
 export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 
 export type MealPlanEntry = {
+  occurrence?: string
+  status?: 'pending' | 'cooking' | 'cooked' | 'skipped'
+  completion?: CookingHistoryEntry
   id: string
   date: string
   recipeId: string
