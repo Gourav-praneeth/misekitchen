@@ -1,3 +1,4 @@
+import {scaleFor,scaled} from './importModel'
 import { normalizeFoodName } from './smartEntry'
 import type { GroceryItem, InventoryItem, MealPlanEntry, MealPlanTemplate, MealSlot, Recipe } from './types'
 import { convertAmount } from './measurements'
@@ -96,9 +97,9 @@ export function groceryForMealPlan(entries: MealPlanEntry[], recipes: Recipe[], 
     if (entry.status === 'cooked' || entry.status === 'skipped') return
     const recipe = recipes.find((candidate) => candidate.id === entry.recipeId)
     if (!recipe) return
-    const scale = entry.servings / recipe.servings
+    const scale = scaleFor(recipe,entry.servings)
     recipe.ingredients.forEach((ingredient) => {
-      const amount = ingredient.amount * scale
+      const amount = scaled(ingredient,scale)
       const current = needs.find((need) => normalizeFoodName(need.name) === normalizeFoodName(ingredient.name) && convertAmount(amount, ingredient.unit, need.unit) !== null)
       if (current) current.amount += convertAmount(amount, ingredient.unit, current.unit) || 0
       else needs.push({ name: ingredient.name, unit: ingredient.unit, amount })
@@ -107,6 +108,6 @@ export function groceryForMealPlan(entries: MealPlanEntry[], recipes: Recipe[], 
 
   return needs.flatMap((needed) => {
     if (hasIngredient(inventory, needed)) return []
-    return [{ name: needed.name, unit: needed.unit, amount: Number(needed.amount.toFixed(3)), checked: false }]
+    return [{ name: needed.name, unit: needed.unit, amount: Number(needed.amount.toPrecision(12)), checked: false }]
   })
 }

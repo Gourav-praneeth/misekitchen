@@ -185,8 +185,8 @@ export async function loadCloudKitchen(householdId: string) {
       id: row.id, groupId: row.group_id, name: row.name, amount: Number(row.amount), unit: row.unit, sortOrder: Number(row.sort_order),
     })) as GroceryStaple[],
     recipes: (recipeResult.data || []).map((row) => ({
-      id: row.id, lastUsed:row.last_used ?? undefined, name: row.name, description: row.description, time: row.time_minutes,
-      servings: row.servings, protein: Number(row.protein_grams), accent: row.accent,
+      id: row.id, lastUsed:row.last_used ?? undefined, name: row.name, description: row.description, time: row.time_minutes ?? 0, details: row.import_details ?? undefined, revision: row.import_details ? row.updated_at : undefined,
+      servings: row.servings ?? 0, protein: Number(row.protein_grams), accent: row.accent,
       emoji: row.emoji, ingredients: row.ingredients as RecipeIngredient[],
       instructions: row.instructions as string[], source: (row.recipe_source || 'user') as Recipe['source'],
       externalId: row.external_id, sourceUrl: row.source_url, imageUrl: row.image_url,
@@ -256,7 +256,7 @@ export async function saveCookingHistoryEntry(householdId: string, entry: Cookin
   if (!supabase) return
   const { error } = await supabase.from('cooking_history').insert({
     household_id: householdId, id: entry.id, recipe_id: entry.recipeId, recipe_name: entry.recipeName,
-    recipe_emoji: entry.recipeEmoji, servings: entry.servings, time_minutes: entry.timeMinutes,
+    recipe_emoji: entry.recipeEmoji, servings: entry.servings || null, time_minutes: entry.timeMinutes,
     cooked_at: entry.cookedAt, cooked_by_user_id: entry.cookedByUserId, cooked_by_name: entry.cookedByName,
   })
   if (error) throw error
@@ -307,6 +307,12 @@ async function saveMealWorkspace(
   forced: Set<KitchenCollection>,
 ) {
   if (!supabase) return
+  // Undo can restore a deleted import. Only insert absent rows, never
+  // overwrite an imported recipe during reconnect or a forced snapshot.
+  if (selected.has('recipes') && forced.has('recipes')) {
+    const restored = next.recipes.filter(r=>r.details && !previous?.recipes.some(p=>p.id===r.id))
+    for(const recipe of restored)await persistImport(kitchen,recipe)
+  }
   const old = new Map(previous?.mealPlan.map((e) => [e.id, e]))
   const slots = selected.has('mealPlan')
     ? [
@@ -327,7 +333,7 @@ async function saveMealWorkspace(
     : []
   const changes = {
     slots,
-    recipes: selected.has('recipes') ? changedSnapshotRows(next.recipes, previous?.recipes, forced.has('recipes')) : [],
+    recipes: selected.has('recipes') ? changedSnapshotRows(next.recipes, previous?.recipes, forced.has('recipes')).filter(r=>!r.details) : [],
     removedRecipes: selected.has('recipes') ? removedSnapshotRowIds(next.recipes, previous?.recipes) : [],
     templates: selected.has('mealPlanTemplates')
       ? changedSnapshotRows(next.mealPlanTemplates, previous?.mealPlanTemplates, forced.has('mealPlanTemplates'))
@@ -394,12 +400,12 @@ export async function saveGrocerySnapshot(householdId: string, items: GroceryIte
   const rows = items.map((item) => ({
     household_id: householdId,
     id: item.id || `${item.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${item.unit.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    name: item.name, amount: item.amount, unit: item.unit, checked: item.checked, category: item.category || undefined,
+    name: item.name, amount: item.amount || null, unit: item.unit, checked: item.checked, category: item.category || undefined,
   }))
   const previousRows = previousItems?.map((item) => ({
     household_id: householdId,
     id: item.id || `${item.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${item.unit.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    name: item.name, amount: item.amount, unit: item.unit, checked: item.checked, category: item.category || undefined,
+    name: item.name, amount: item.amount || null, unit: item.unit, checked: item.checked, category: item.category || undefined,
   }))
   const upserts = changedSnapshotRows(rows, previousRows, force)
   if (upserts.length) {
@@ -571,4 +577,54 @@ export async function submitFeedback(
     context,
   })
   if (error) throw error
+}
+
+// Imports require a confirmed write before advancing to another draft. The
+// background snapshot writer skips these rows so it cannot replay a stale edit.
+export async function persistImport(kitchen: string, recipe: Recipe, previous?: Recipe) {
+  if (!supabase) throw Error('Sign in to save this recipe.')
+  const row = {
+    household_id: kitchen,
+    id: recipe.id,
+    name: recipe.name,
+    description: recipe.description,
+    time_minutes: recipe.time || null,
+    servings: recipe.servings || null,
+    protein_grams: null,
+    accent: recipe.accent,
+    emoji: recipe.emoji,
+    ingredients: recipe.ingredients,
+    instructions: recipe.instructions,
+    recipe_source: 'user',
+    source_url: recipe.sourceUrl,
+    image_url: recipe.imageUrl,
+    import_details: recipe.details,
+  }
+  const table = supabase.from('household_recipes')
+  const query = previous
+    ? table.update(row).eq('household_id', kitchen).eq('id', recipe.id).eq('updated_at', previous.revision)
+    : table.insert(row)
+  const { data, error } = await query.select('updated_at').maybeSingle()
+  if (error || !data) {
+    const { data: current } = await table
+      .select('updated_at,import_details')
+      .eq('household_id', kitchen)
+      .eq('id', recipe.id)
+      .maybeSingle()
+    // An interrupted response can leave a successful write behind.
+    if (
+      current &&
+      recipe.details &&
+      Object.entries(recipe.details).every(
+        ([k, v]) => JSON.stringify(current.import_details?.[k]) === JSON.stringify(v),
+      )
+    )
+      return { ...recipe, revision: current.updated_at }
+    throw Error(
+      current
+        ? 'This recipe changed. Reload to compare again or save a separate copy.'
+        : 'Could not save. Check your connection and retry.',
+    )
+  }
+  return { ...recipe, revision: data.updated_at }
 }

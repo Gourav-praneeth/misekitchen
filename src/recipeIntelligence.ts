@@ -51,7 +51,7 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
     })
     const missing = statuses.flatMap(({ ingredient, enough }) => enough ? [] : [{
       ...ingredient,
-      amount: Number(ingredient.amount.toFixed(2)),
+      amount: ingredient.original ? ingredient.amount : Number(ingredient.amount.toFixed(2)),
       checked: false,
     }])
     const urgent = statuses.filter(({ item }) => {
@@ -70,7 +70,7 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
       .sort((left, right) => new Date(right.cookedAt).getTime() - new Date(left.cookedAt).getTime())[0]
     const recentlyCookedDays = lastCooked ? daysSince(lastCooked.cookedAt, now) : null
     const recentPenalty = recentlyCookedDays === null ? 0 : recentlyCookedDays <= 3 ? 28 : recentlyCookedDays <= 7 ? 18 : recentlyCookedDays <= 14 ? 8 : 0
-    const timeScore = recipe.time <= 20 ? 8 : recipe.time <= 30 ? 4 : recipe.time >= 60 ? -4 : 0
+    const timeScore = !recipe.time ? 0 : recipe.time <= 20 ? 8 : recipe.time <= 30 ? 4 : recipe.time >= 60 ? -4 : 0
     const readyScore = recipe.ingredients.length && missing.length === 0 ? 14 : 0
     const planScore = planned === 'today' ? 20 : planned === 'upcoming' ? 7 : 0
     const score = available + Math.min(urgent, 3) * 12 + readyScore + timeScore + planScore - recentPenalty - warnings.length * 80
@@ -82,7 +82,7 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
     else if (missing.length === 0) recommendationReasons.push('Ready with what you have')
     else if (missing.length <= 2) recommendationReasons.push(`Only ${missing.length} grocery item${missing.length === 1 ? '' : 's'} needed`)
     else recommendationReasons.push(`${available}% of ingredients ready`)
-    if (recipe.ingredients.length && recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
+    if (recipe.ingredients.length && recipe.time && recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
     if (recentlyCookedDays !== null && recentlyCookedDays <= 14) recommendationReasons.push(`Cooked ${recentlyCookedDays === 0 ? 'today' : `${recentlyCookedDays} day${recentlyCookedDays === 1 ? '' : 's'} ago`}`)
     return { ...recipe, missing, available, urgent, score, preferenceWarnings: warnings, recommendationReasons, planned, recentlyCookedDays }
   }).sort((a, b) => b.score - a.score || a.time - b.time)

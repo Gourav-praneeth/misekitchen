@@ -1,0 +1,132 @@
+.import-actions,
+.link-source,
+.link-footer > div,
+.link-import .link-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.modal.link-import {
+  width: min(620px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding-bottom: 0;
+}
+.link-import fieldset {
+  min-width: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.link-import p,
+.link-footer > span {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #53665c;
+  margin: 10px 0;
+}
+.link-import label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.link-import input:not([type='checkbox']),
+.link-import textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+  border-radius: 10px;
+  border: 1px solid #ccd5c9;
+  font-weight: 400;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  background: #fff;
+  color: #183b2e;
+  resize: vertical;
+}
+.link-import input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: #245541;
+}
+.link-import button:not(.primary-button),
+.link-source a {
+  color: #225a41;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+  margin-right: 10px;
+}
+.link-import button:disabled {
+  opacity: 0.5;
+}
+.link-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.link-fields .wide {
+  grid-column: 1/-1;
+}
+.link-source img,
+.link-source svg {
+  width: 62px;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.link-source a {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.link-note,
+.link-import .link-note {
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff0ce;
+  color: #604212;
+  margin: 12px 0;
+  white-space: pre-line;
+}
+.link-footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: #fffdf8;
+  border-top: 1px solid #dadfd5;
+}
+.link-footer .primary-button {
+  margin-left: auto;
+}
+.link-footer [role='alert'] {
+  color: #9a3221;
+}
+@media (max-width: 600px) {
+  .recipes-page .page-title {
+    flex-wrap: wrap;
+  }
+  .import-actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .import-actions button {
+    flex: 1;
+    padding: 10px 5px;
+    font-size: 13px;
+  }
+  .link-footer > div {
+    gap: 4px;
+  }
+}
+.link-metadata p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

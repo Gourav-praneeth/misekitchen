@@ -52,7 +52,7 @@ export function normalizeLegacyGrocery(items: GroceryItem[]) {
   const ids = new Set<string>()
   const normalized = items.map((item) => {
     const unit = typeof item.unit === 'string' && item.unit.trim() ? item.unit.trim() : getFoodIntelligence(item.name)?.profile.defaultUnit || 'item'
-    const amount = Number.isFinite(Number(item.amount)) && Number(item.amount) > 0 ? Number(item.amount) : 1
+    const amount = unit === 'as needed' && !item.amount ? 0 : Number.isFinite(Number(item.amount)) && Number(item.amount) > 0 ? Number(item.amount) : 1
     const baseId = typeof item.id === 'string' && item.id.trim() ? item.id : `legacy-grocery-${slug(item.name)}-${slug(unit)}`
     let id = baseId
     let suffix = 2

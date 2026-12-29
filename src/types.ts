@@ -51,12 +51,17 @@ export type HouseholdProduct = ProductMetadata & {
 }
 
 export type RecipeIngredient = {
+  original?: string
+  prefix?: string
+  group?: string
   name: string
   amount: number
   unit: string
 }
 
 export type Recipe = {
+  details?: import("./importModel").Details
+  revision?: string
   lastUsed?: string
   id: string
   name: string

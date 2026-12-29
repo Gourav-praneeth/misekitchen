@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { Catalog, artIndex, artLabels, artUrl } from './dishArt'
 import type { Recipe } from './types'
 
@@ -125,11 +125,12 @@ function sketch(name: string, index: number) {
 }
 export function Dish({ recipe: r }: { recipe: Pick<Recipe, 'name' | 'emoji' | 'imageUrl' | 'source'> }) {
   const catalog = useContext(Catalog)
+  const [failed,setFailed]=useState('')
   const name = r.name.toLowerCase().trim().replace(/\s+/g, ' ')
   const explicit = r.emoji.startsWith('art:')
   const manual = r.source === 'user' && r.emoji && r.emoji !== 'auto' && !explicit
   if (manual) return <span aria-hidden="true">{r.emoji}</span>
-  if (r.imageUrl && !explicit) return <img src={r.imageUrl} alt="" />
+  if (r.imageUrl && failed!==r.imageUrl && !explicit) return <img referrerPolicy="no-referrer" onError={()=>setFailed(r.imageUrl||'')} src={r.imageUrl} alt="" />
   if (!explicit && Object.hasOwn(catalog, name)) return <img src={artUrl(catalog[name])} alt="" />
   return (
     <svg className="dish-art" aria-hidden="true" viewBox="0 0 80 80" strokeLinejoin="round" strokeLinecap="round">

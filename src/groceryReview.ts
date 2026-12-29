@@ -4,7 +4,7 @@ import type { GroceryItem } from './types'
 export type GroceryReviewStatus = 'new' | 'merge-existing' | 'merge-draft'
 
 export function isValidGroceryReviewItem(item: GroceryItem) {
-  return Boolean(item.name.trim() && Number.isFinite(item.amount) && item.amount > 0 && item.unit.trim())
+  return Boolean(item.name.trim() && Number.isFinite(item.amount) && (item.amount > 0 || (item.amount===0 && item.unit==="as needed")) && item.unit.trim())
 }
 
 export function groceryReviewStatuses(existing: GroceryItem[], drafts: GroceryItem[]): GroceryReviewStatus[] {

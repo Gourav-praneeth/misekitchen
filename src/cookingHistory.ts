@@ -12,7 +12,7 @@ export function cookingHistoryEntry(
     recipeId: recipe.id,
     recipeName: recipe.name,
     recipeEmoji: recipe.emoji,
-    servings: Math.max(1, Math.round(recipe.servings * scale)),
+    servings: recipe.servings ? Math.max(1, Math.round(recipe.servings * scale)) : 0,
     timeMinutes: recipe.time,
     cookedAt: cookedAt.toISOString(),
     cookedByUserId: actor.userId || null,
