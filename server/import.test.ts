@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest'
 import { Readable } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
-import { extract } from './extract'
+import { extract, extractPage } from './extract'
 import { destination, readPage, publicAddress } from './publicPage'
 import handler from '../api/import-recipe'
 import { cleanLink, fromDetails, lineText, matches, mergeDetails, scaleFor, parseLine } from '../src/importModel'
@@ -161,4 +161,45 @@ it('keeps two text cards separate and ignores a link roundup', () => {
     '</p></article>'
   expect(extract(card('Dal') + card('Rice'), url).map((d) => d.ingredients)).toEqual(['Dal', 'Rice'])
   expect(extract('<article><h2>Directions</h2><ul><li><a href="/dal">Dal</a></li></ul></article>', url)).toEqual([])
+})
+
+it('reads break-separated ingredients and ordered directions without headings', () => {
+  const article =
+    '<article><div class="entry-content"><p><b>Fruit bowl</b><br>By Sam</p><p>2 apples<br>1 pear<br>1 cup grapes<br>mint to taste</p><p>1. Wash fruit.</p><p>2. Combine.</p><p>Keeping: chill.</p></div></article>'
+  const [d] = extract(article, url)
+  expect(d).toMatchObject({
+    name: 'Fruit bowl',
+    ingredients: '2 apples\n1 pear\n1 cup grapes\nmint to taste',
+    instructions: '1. Wash fruit.\n2. Combine.',
+  })
+  expect(d.review.length).toBeGreaterThan(0)
+  expect(
+    extract(article.replace('1. Wash fruit.', 'Mix fruit.').replace('2. Combine.', 'Serve cold.'), url)[0].instructions,
+  ).toBe('Mix fruit.\nServe cold.')
+  expect(extract(article.replace('1. Wash fruit.', 'Some unrelated text.'), url)).toEqual([])
+  expect(extract(article.replace('2. Combine.', '3 bananas<br>1 lemon<br>3 figs'), url)).toEqual([])
+})
+it('lists unique same-site dishes without treating roundup links as directions', () => {
+  const links = ['a', 'b', 'c', 'a#top', 'https://other.example/d', 'javascript:void(0)']
+    .map((href) => '<li><a href="' + href + '">Choice</a></li>')
+    .join('')
+  const result = extractPage(
+    '<article class="tag-recipe-roundup"><div class="entry-content"><ul>' + links + '</ul></div></article>',
+    url,
+  )
+  expect(result.links.map((c) => c.url)).toEqual([
+    'https://example.org/a',
+    'https://example.org/b',
+    'https://example.org/c',
+  ])
+  expect(result.recipes).toEqual([])
+})
+it('keeps partial metadata separate from linked recipes', () => {
+  const cards = ['one', 'two', 'three']
+    .map((dish) => '<article data-item-type="recipe"><a href="/' + dish + '">' + dish + '</a></article>')
+    .join('')
+  const page = extractPage(script(rice) + cards, url)
+  expect(page.links).toHaveLength(3)
+  expect(page.recipes[0].instructions).toBe('')
+  expect(extractPage(script(dal) + cards, url).links).toEqual([])
 })

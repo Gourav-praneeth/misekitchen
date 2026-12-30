@@ -1,7 +1,7 @@
 import { parseDocument, DomUtils as dom } from 'htmlparser2'
 import { blank, cleanLink, type Details } from '../src/importModel.js'
 
-import { Element } from 'domhandler'
+import { Element, Text } from 'domhandler'
 type Obj = Record<string, unknown>
 const array = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null ? [] : [v])
 const object = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {})
@@ -99,7 +99,7 @@ function visible(root: Element, url: string) {
       dom
         .innerText(e)
         .split(/\bNotes:/i)[0]
-        .split(/\n/)
+        .split(/[\n\u2028]/)
         .map(plain)
         .filter(Boolean)
         .join('\n'),
@@ -131,7 +131,7 @@ function visible(root: Element, url: string) {
       }
     } else if (section && /^(li|p)$/.test(e.name) && !parents(e).some((p) => 'name' in p && p.name === 'li')) {
       if (/^(notes?|nutrition|tips|related|comments?)\b/i.test(label)) section = undefined
-      else parts[section].push(label)
+      else parts[section].push(...dom.innerText(e).split('\u2028').map(plain).filter(Boolean))
     }
   }
   d.ingredients = read('recipeIngredient') || parts.ingredients.join('\n')
@@ -141,9 +141,99 @@ function visible(root: Element, url: string) {
   d.review = ['Found in page text. Check the title, ingredients and step order.']
   return d
 }
+// Older articles often put a whole ingredient list in one paragraph, then
+// switch directly to numbered or imperative paragraphs without a Method label.
+function paragraphRecipe(root: Element, url: string) {
+  const nodes = root.children.filter((n): n is Element => n instanceof Element)
+  const blocks = nodes.map((node) => {
+    if (node.name !== 'p') return []
+    const rows = dom.innerText(node).split('\u2028').map(plain).filter(Boolean)
+    const measured = rows.filter((row) => /^[\d½⅓⅔¼¾⅛⅜⅝⅞][\d./⁄½⅓⅔¼¾⅛⅜⅝⅞]*(?:\s+\d+[/⁄]\d+)?\s+[a-z]/i.test(row))
+    return rows.length >= 3 && measured.length >= rows.length * 0.7 ? rows : []
+  })
+  const index = blocks.findIndex((rows) => rows.length)
+  if (index < 1 || blocks.filter((rows) => rows.length).length !== 1) return
+  const header = nodes
+    .slice(Math.max(0, index - 5), index)
+    .reverse()
+    .find(
+      (node) =>
+        /^h[1-4]$/.test(node.name) ||
+        (node.name === 'p' && dom.findOne((e) => /^(b|strong)$/.test(e.name), node.children)),
+    )
+  if (!header) return
+  const name = plain(dom.innerText(header).split('\u2028')[0])
+  if (!name || name.length > 100 || /^(ingredients?|notes?|tips)\b/i.test(name)) return
+  const steps: string[] = []
+  const action =
+    /^(?:adjust|add|bake|beat|blend|boil|bring|brown|chill|combine|cook|cut|drain|fold|heat|knead|line|make|melt|mix|place|pour|preheat|prepare|reduce|remove|rinse|roll|roast|season|serve|set|sift|slice|spread|stir|transfer|whisk)\b/i
+  for (const node of nodes.slice(index + 1)) {
+    if (node.name !== 'p') break
+    const line = text(node)
+    if (!line) continue
+    const number = line.match(/^(\d+)[.)]\s+/)
+    if (
+      number ? Number(number[1]) !== steps.length + 1 : !action.test(line) && !(steps.length && /^\[.+\]$/.test(line))
+    )
+      break
+    steps.push(line)
+  }
+  if (!steps.length) return
+  return {
+    ...blank(url),
+    name,
+    title: name,
+    key: name.toLowerCase(),
+    ingredients: blocks[index].join('\n'),
+    instructions: steps.join('\n'),
+    review: ['No section headings found. Check the ingredient amounts and compare the last step with the original.'],
+  }
+}
+
+type Choice = { name: string; url: string }
+function collectionLinks(doc: ReturnType<typeof parseDocument>, url: string) {
+  const links = new Map<string, Choice>()
+  const source = new URL(url)
+  const add = (a: Element) => {
+    const name = text(a)
+    if (!name || name.length > 150 || !a.attribs.href || links.size >= 100) return
+    try {
+      const target = new URL(a.attribs.href, url)
+      target.hash = ''
+      if (target.origin !== source.origin || target.pathname === source.pathname || target.pathname === '/') return
+      const href = cleanLink(target.href)
+      if (href) links.set(href, { name, url: href })
+    } catch {
+      /* ignore malformed links */
+    }
+  }
+  for (const card of dom.findAll((e) => e.attribs['data-item-type'] === 'recipe', doc.children)) {
+    const title = dom.findOne((e) => e.name === 'a' && !!text(e), card.children)
+    if (title) add(title)
+  }
+  for (const article of dom.findAll(
+    (e) => e.name === 'article' && /\b(?:recipe-roundup|round-up|recipe-collection)\b/i.test(e.attribs.class || ''),
+    doc.children,
+  )) {
+    for (const a of dom.findAll((e) => e.name === 'a', article.children)) {
+      const path = parents(a)
+      if (path.some((e) => e.name === 'li') && path.some((e) => /\bentry-content\b/.test(e.attribs.class || ''))) add(a)
+    }
+  }
+  return links.size >= 3 ? [...links.values()] : []
+}
+
+export function extractPage(html: string, url: string) {
+  const doc = parseDocument(html)
+  const recipes = extractRecipes(doc, url)
+  const links = recipes.some((r) => r.ingredients && r.instructions) ? [] : collectionLinks(doc, url)
+  return { recipes, links }
+}
 export function extract(html: string, url: string) {
-  const doc = parseDocument(html),
-    recipes: Details[] = []
+  return extractPage(html, url).recipes
+}
+function extractRecipes(doc: ReturnType<typeof parseDocument>, url: string) {
+  const recipes: Details[] = []
   function walk(v: unknown) {
     if (!v || typeof v !== 'object' || recipes.length >= 24) return
     const o = object(v)
@@ -176,6 +266,8 @@ export function extract(html: string, url: string) {
     doc.children,
   ))
     dom.removeElement(e)
+  // HTML line breaks are elements. innerText alone joins adjacent amounts.
+  for (const br of dom.findAll((e) => e.name === 'br', doc.children)) dom.replaceElement(br, new Text('\u2028'))
   const cards = dom.findAll(
     (e) =>
       /schema.org\/Recipe$/i.test(e.attribs.itemtype || '') ||
@@ -183,6 +275,7 @@ export function extract(html: string, url: string) {
     doc.children,
   )
   const articles = dom.findAll((e) => e.name === 'article', doc.children)
+  const entries = dom.findAll((e) => e.attribs.class?.split(/\s+/).includes('entry-content') === true, doc.children)
   const roots = cards.length
     ? cards
     : articles.length
@@ -206,6 +299,12 @@ export function extract(html: string, url: string) {
       const d = visible(root, url)
       return d.ingredients || d.instructions ? [d] : []
     })
+  if (!recipes.length && !candidates.length) {
+    for (const node of (entries.length ? entries : roots).slice(0, 24)) {
+      const dish = paragraphRecipe(node, url)
+      if (dish) candidates.push(dish)
+    }
+  }
   if (!recipes.length)
     return candidates.filter(
       (d, i) =>

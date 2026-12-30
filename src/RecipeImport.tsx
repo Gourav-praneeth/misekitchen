@@ -51,6 +51,10 @@ export function RecipeImport({
   const key = 'mise:link:' + scope + ':' + (editing?.id || 'new')
   const [state, set] = useState(() => restore(key, editing))
   const { link, items, index } = state
+  const [collection, setCollection] = useState<{ links: { name: string; url: string }[]; partial: Details[] } | null>(
+    null,
+  )
+  const [dish, setDish] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, warn] = useState('')
   const item = items[index],
@@ -98,7 +102,7 @@ export function RecipeImport({
     set({ link, items: rows, index: rows.length === 1 ? 0 : -1 })
   }
   async function preview() {
-    const url = cleanLink(link.trim())
+    const url = cleanLink(collection ? dish : link.trim())
     if (!url) {
       warn('Enter a public http or https recipe link.')
       return
@@ -115,7 +119,13 @@ export function RecipeImport({
       if (response.status === 429) throw Error('Too many previews. Try again in ten minutes.')
       if (response.status === 401) throw Error('Sign in to read a website.')
       if (!response.ok) throw Error()
-      const { recipes: list } = await response.json()
+      const { recipes: list, links } = await response.json()
+      if (links?.length && !collection) {
+        setCollection({ links, partial: list || [] })
+        setDish('')
+        return
+      }
+      if (links?.length) throw Error()
       if (!list?.length) throw Error()
       start(list)
     } catch (e) {
@@ -167,7 +177,7 @@ export function RecipeImport({
   const previous = items.reduce((prev, r, i) => (i < index && r.selected && !r.done ? i : prev), -1)
   const missing = data ? keys.filter((k) => !data[k].trim()).map((k) => fields[k]) : []
   return (
-    <Modal key={index + ':' + items.length} label="Import recipe" onDismiss={dismiss}>
+    <Modal key={index + ':' + items.length + ':' + Boolean(collection)} label="Import recipe" onDismiss={dismiss}>
       <form className="modal link-import" onSubmit={submit}>
         <div className="modal-head">
           <div>
@@ -194,24 +204,64 @@ export function RecipeImport({
               <label>
                 Recipe link
                 <input
-                  data-initial-focus
+                  data-initial-focus={!collection || undefined}
                   type="url"
                   placeholder="https://…"
                   value={link}
                   onChange={(e) => {
+                    setCollection(null)
+                    setDish('')
                     set({ ...state, link: e.target.value })
                     warn('')
                   }}
                   required
                 />
               </label>
-              <p>Paste a public recipe or food blog link. Review the ingredients and steps before saving.</p>
+              {collection ? (
+                <>
+                  <p role="status">
+                    This page links to individual recipes. Choose a dish to preview its ingredients and steps.
+                  </p>
+                  <label>
+                    Recipe from this collection
+                    <select
+                      required
+                      data-initial-focus
+                      value={dish}
+                      onChange={(e) => {
+                        setDish(e.target.value)
+                        warn('')
+                      }}
+                    >
+                      <option value="">Choose from {collection.links.length} links</option>
+                      {collection.links.map((choice) => (
+                        <option key={choice.url} value={choice.url}>
+                          {choice.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {collection.partial.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        warn('')
+                        start(collection.partial)
+                      }}
+                    >
+                      Review partial page details
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p>Paste a public recipe or food blog link. Review the ingredients and steps before saving.</p>
+              )}
               {cleanLink(link) && (
                 <button
                   type="button"
                   onClick={() => {
                     warn('')
-                    start([blank(cleanLink(link))])
+                    start([blank(cleanLink(dish || link))])
                   }}
                 >
                   Enter details manually
@@ -383,7 +433,9 @@ export function RecipeImport({
             <button
               type="submit"
               className="primary-button"
-              disabled={busy || duplicate || (!!items.length && !pending.length)}
+              disabled={
+                busy || (!items.length && !!collection && !dish) || duplicate || (!!items.length && !pending.length)
+              }
             >
               {!items.length
                 ? 'Preview'

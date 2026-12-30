@@ -34,6 +34,7 @@
   font-weight: 600;
   font-size: 14px;
 }
+.link-import select,
 .link-import input:not([type='checkbox']),
 .link-import textarea {
   width: 100%;

@@ -8,15 +8,17 @@ The preview holds drafts in tab storage by user, kitchen and dish. Only explicit
 
 ## Compatibility check
 
-The reader fetched 20 public pages from five publishers. Sixteen returned both sections, one returned only publisher ingredient metadata, and three required manual entry. For the sixteen, every extracted ingredient and non-heading step matched text in the corresponding page after removing scripts, markup, whitespace and punctuation and comparing letters and digits. This checks text agreement, not the accuracy of every nutrition field or measurement. Roundups are not counted as complete recipes. Multiple dishes on one page were separately tested with synthetic cards and structured data.
+The original reader returned both sections on 16 of 20 public pages, partial details on one and no recipe on three. Replaying the same HTML after adding support for unlabelled, line-separated blog recipes returned both sections on all 18 individual recipe pages. Extracted ingredient lines and non-heading steps were checked against page text after removing scripts, markup, whitespace and punctuation and comparing letters and digits. This checks text agreement, not the accuracy of every measurement or the completeness of optional fields.
 
-| Publisher | Both sections | Partial | Manual |
-| --- | ---: | ---: | ---: |
-| BBC Good Food | 3 | 1 | 0 |
-| Love and Lemons | 3 | 0 | 1 |
-| RecipeTin Eats | 4 | 0 | 0 |
-| Swasthi’s Recipes | 4 | 0 | 0 |
-| Smitten Kitchen | 2 | 0 | 2 |
+The two remaining URLs are collections. When a page has no complete recipe and contains recognizable recipe cards or tagged roundup lists, Mise offers a same-site dish picker. Choose a dish and press Preview to request only that page. Each preview uses the existing request quota. The trial found 24 pancake links and 57 breakfast links. American blueberry pancakes and Overnight Oats were fetched and previewed as spot checks. The other linked dishes were not tested. The pancake page also provides optional partial details.
+
+| Publisher | Both sections | Collections |
+| --- | ---: | ---: |
+| BBC Good Food | 3 | 1 |
+| Love and Lemons | 3 | 1 |
+| RecipeTin Eats | 4 | 0 |
+| Swasthi’s Recipes | 4 | 0 |
+| Smitten Kitchen | 4 | 0 |
 
 ### Sample links
 
