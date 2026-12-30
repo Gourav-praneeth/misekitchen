@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
+    "@transcribe/shout": "^1.0.7",
+    "@transcribe/transcriber": "^3.0.1",
     "@vitejs/plugin-react": "latest",
     "@zxing/browser": "^0.1.5",
     "domhandler": "^6.0.1",

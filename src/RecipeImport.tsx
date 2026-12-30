@@ -1,3 +1,5 @@
+import VideoInput from './VideoInput'
+import { organizeVideo, recipeLinks, videoLink, type VideoInfo } from './videoRecipe'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link2, X } from 'lucide-react'
 import Modal from './Modal'
@@ -54,6 +56,10 @@ export function RecipeImport({
   const [collection, setCollection] = useState<{ links: { name: string; url: string }[]; partial: Details[] } | null>(
     null,
   )
+  const [caption, setCaption] = useState('')
+  const [info, setInfo] = useState<VideoInfo | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const video = info || videoLink(link)
   const [dish, setDish] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, warn] = useState('')
@@ -89,7 +95,8 @@ export function RecipeImport({
   function dismiss() {
     if (
       !busy &&
-      (!items.length || window.confirm('Discard unsaved recipe drafts? Saved recipes will stay in your kitchen.'))
+      ((!items.length && !caption && !scanning) ||
+        window.confirm('Discard unsaved recipe drafts? Saved recipes will stay in your kitchen.'))
     )
       exit()
   }
@@ -101,8 +108,9 @@ export function RecipeImport({
     const rows = list.map((d) => draft(d))
     set({ link, items: rows, index: rows.length === 1 ? 0 : -1 })
   }
-  async function preview() {
-    const url = cleanLink(collection ? dish : link.trim())
+  async function preview(linked?: string) {
+    if (scanning || busy) return
+    const url = cleanLink(linked || (collection ? dish : link.trim()))
     if (!url) {
       warn('Enter a public http or https recipe link.')
       return
@@ -110,17 +118,55 @@ export function RecipeImport({
     warn('')
     setBusy(true)
     try {
-      const response = await fetch('/api/import-recipe', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-        signal: AbortSignal.timeout(20000),
-      })
-      if (response.status === 429) throw Error('Too many previews. Try again in ten minutes.')
-      if (response.status === 401) throw Error('Sign in to read a website.')
-      if (!response.ok) throw Error()
-      const { recipes: list, links } = await response.json()
-      if (links?.length && !collection) {
+      async function read(url: string) {
+        const response = await fetch('/api/import-recipe', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+          signal: AbortSignal.timeout(20000),
+        })
+        if (response.status === 429) throw Error('Too many previews. Try again in ten minutes.')
+        if (response.status === 401) throw Error('Sign in to read a website.')
+        if (!response.ok) throw Error()
+        return await response.json()
+      }
+      if (video && !collection && !linked) {
+        let meta = video
+        if (!info && video.platform === 'YouTube' && token) {
+          try {
+            meta = (await read(video.url)).video || video
+          } catch {
+            /* Pasted text is still available offline. */
+          }
+        }
+        setInfo(meta)
+        const text = caption.trim() || meta.description || ''
+        if (!text) {
+          warn('No recipe text available from this link. Add a caption, transcript or file above.')
+          return
+        }
+        const parsed = organizeVideo(meta, text)
+        if (!caption.trim()) {
+          setCaption(text)
+          if (recipeLinks(text).length) {
+            warn('The description includes links. Choose one above or preview again to use the text.')
+            return
+          }
+        }
+        if (!parsed.ingredients && !parsed.instructions) {
+          warn('No clear ingredients or steps found. Add headings or enter details manually.')
+          return
+        }
+        start([parsed])
+        return
+      }
+      const { recipes: list, links } = await read(url)
+      if (linked && video && list?.length)
+        for (const d of list) {
+          d.videoUrl = video.url
+          d.creator = video.creator || ''
+        }
+      if (links?.length && !collection && !linked) {
         setCollection({ links, partial: list || [] })
         setDish('')
         return
@@ -151,7 +197,7 @@ export function RecipeImport({
   }
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || scanning) return
     if (!items.length) return preview()
     if (index < 0) {
       go(items.indexOf(pending[0]))
@@ -207,8 +253,14 @@ export function RecipeImport({
                   data-initial-focus={!collection || undefined}
                   type="url"
                   placeholder="https://…"
+                  disabled={scanning}
                   value={link}
                   onChange={(e) => {
+                    if (caption && video?.url !== videoLink(e.target.value)?.url) {
+                      if (!window.confirm('Clear the current video text and change the link?')) return
+                      setCaption('')
+                    }
+                    setInfo(null)
                     setCollection(null)
                     setDish('')
                     set({ ...state, link: e.target.value })
@@ -217,7 +269,19 @@ export function RecipeImport({
                   required
                 />
               </label>
-              {collection ? (
+              {video && !collection ? (
+                <VideoInput
+                  key={video.url}
+                  video={video}
+                  caption={caption}
+                  reading={setScanning}
+                  change={(s) => {
+                    setCaption(s)
+                    warn('')
+                  }}
+                  link={(url) => void preview(url)}
+                />
+              ) : collection ? (
                 <>
                   <p role="status">
                     This page links to individual recipes. Choose a dish to preview its ingredients and steps.
@@ -254,14 +318,17 @@ export function RecipeImport({
                   )}
                 </>
               ) : (
-                <p>Paste a public recipe or food blog link. Review the ingredients and steps before saving.</p>
+                <p>
+                  Paste a recipe website, YouTube video, Short or Instagram Reel. Review the ingredients and steps
+                  before saving.
+                </p>
               )}
-              {cleanLink(link) && (
+              {!scanning && cleanLink(link) && (
                 <button
                   type="button"
                   onClick={() => {
                     warn('')
-                    start([blank(cleanLink(dish || link))])
+                    start([video ? organizeVideo(video, caption) : blank(cleanLink(dish || link))])
                   }}
                 >
                   Enter details manually
@@ -290,6 +357,15 @@ export function RecipeImport({
                   {data.title || new URL(data.url).hostname} ↗
                 </a>
               </div>
+              {(data.videoUrl || videoLink(data.url)) && (
+                <label>
+                  Video creator
+                  <input
+                    value={data.creator || ''}
+                    onChange={(e) => patch({ data: { ...data, creator: e.target.value } })}
+                  />
+                </label>
+              )}
               {duplicate && (
                 <div className="link-note">
                   <strong>Already in this kitchen</strong>
@@ -434,7 +510,11 @@ export function RecipeImport({
               type="submit"
               className="primary-button"
               disabled={
-                busy || (!items.length && !!collection && !dish) || duplicate || (!!items.length && !pending.length)
+                busy ||
+                scanning ||
+                (!items.length && !!collection && !dish) ||
+                duplicate ||
+                (!!items.length && !pending.length)
               }
             >
               {!items.length

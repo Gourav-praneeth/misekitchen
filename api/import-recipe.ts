@@ -1,3 +1,5 @@
+import { videoLink } from '../src/videoRecipe.js'
+import { metadata } from '../server/videoInfo.js'
 import { extractPage } from '../server/extract.js'
 import { readPage } from '../server/publicPage.js'
 const reply = (body: unknown, status = 200) =>
@@ -23,6 +25,8 @@ export default {
       })
       if (!quota.ok) return reply({}, 503)
       if ((await quota.json()) !== true) return reply({}, 429)
+      const video = videoLink(url)
+      if (video) return reply({ video: await metadata(video) })
       const page = await readPage(url)
       const { recipes, links } = extractPage(page.html, page.url)
       if (JSON.stringify(recipes).length > 500000) return reply({}, 413)

@@ -131,3 +131,29 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+.video-input {
+  margin: 12px 0;
+}
+.video-input details {
+  padding: 12px 14px;
+  margin: 12px 0;
+  background: #eef4ed;
+  border-radius: 12px;
+}
+.video-input summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #225a41;
+  font-size: 14px;
+}
+.video-input label + label {
+  margin-top: 12px;
+}
+.video-input input[type='file'] {
+  max-width: 100%;
+  font-size: 14px;
+}
+.video-input button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}

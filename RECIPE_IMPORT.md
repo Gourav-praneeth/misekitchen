@@ -42,3 +42,11 @@ The two remaining URLs are collections. When a page has no complete recipe and c
 - https://smittenkitchen.com/2008/09/majestic-and-moist-honey-cake/
 - https://smittenkitchen.com/2010/09/peach-shortbread/
 - https://smittenkitchen.com/2008/02/best-chocolate-pudding/
+
+## Video recipes
+
+Use Import link with a YouTube watch, share or Shorts URL, or an Instagram Reel or post. Tracking parameters are removed. YouTube uses public oEmbed metadata by default. A server-only YOUTUBE_API_KEY enables descriptions via YouTube Data API v3 within its quota. Leave it unset to avoid setting up a project. Instagram needs a pasted caption, transcript or local media. No platform login, paid API, remote video downloader or private caption access is used.
+
+Select a recipe link found in the text to preview that website, or preview the text itself. Review the draft, quantities, creator and source before saving. Only confirmed recipes enter the kitchen. Draft previews can be restored from session storage. The existing recipe details JSON holds video attribution.
+
+Local English scanning uses Tesseract.js (images up to 12 MB or up to 16 sampled frames) and Whisper.cpp tiny.en Q5_1 (speech, about 32 MB on first use). Clips must be browser-decodable, up to 10 minutes and 150 MB. Models and runtime assets require network access on first use. The browser needs cross-origin isolation for speech. Keep the headers in vercel.json in sync with Vite. Files are processed on device. No media bytes are sent to the importer. Scans time out after four minutes. Text can be corrected or pasted manually if a scan fails.

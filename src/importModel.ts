@@ -17,6 +17,8 @@ export const fields = {
   image: 'Image URL',
 }
 export type Details = Record<keyof typeof fields, string> & {
+  creator?: string
+  videoUrl?: string
   url: string
   key: string
   title: string
