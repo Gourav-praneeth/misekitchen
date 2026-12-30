@@ -6,5 +6,5 @@
     "moduleResolution": "Bundler",
     "noEmit": true
   },
-  "include": ["vite.config.ts","server/publicPage.ts","server/extract.ts","server/videoInfo.ts","src/videoRecipe.ts","api/import-recipe.ts","src/types.ts","src/importModel.ts"]
+  "include": ["vite.config.ts","server/devImport.ts","server/recipePreview.ts","server/publicPage.ts","server/extract.ts","server/videoInfo.ts","src/videoRecipe.ts","api/import-recipe.ts","src/types.ts","src/importModel.ts"]
 }

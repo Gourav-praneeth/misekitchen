@@ -1,6 +1,6 @@
 # Mise product roadmap
 
-Last reviewed: November 5, 2026
+Last reviewed: December 6, 2026
 
 This file is the source of truth for Mise's implementation order. Add new ideas here when they come up, even when work temporarily moves to another feature. Moving an item does not remove it from the roadmap; record the reason in the decision log.
 
@@ -38,6 +38,16 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 - [ ] Validate the complete signed-in two-member flow end to end, including delayed Undo, offline recovery, and realtime changes from the other member.
 
 Meal Planner 2.1 remains intentionally deferred until this lower-friction kitchen model is validated.
+
+### Next product focus: What I Can Make and Meal Planner
+
+Once the final shared-kitchen validation is complete, focus the next product cycle here:
+
+- **What I Can Make 2.1 — Next:** add a dedicated healthy-and-easy meal-prep collection; make prep time, servings, storage/reheat guidance, available ingredients, and missing groceries easy to compare; let a recommendation move directly into an open meal-plan slot.
+- **Meal Planner 2.1 — Next:** resume the mobile planning work in section 6, beginning with recommended meals, quick move/copy controls, missing-grocery preview, and explicit leftovers.
+- **Nutrition education — Candidate:** show a simple meal composition summary for protein, carbohydrates, and fiber using clearly labeled estimates. Keep this educational rather than prescriptive, avoid scoring food as “good” or “bad,” and do not delay the core planning workflow for it.
+- **Community recipes — Candidate:** let authors opt in to publishing a recipe, moderate submissions before public discovery, show ratings only after enough verified ratings, and use quality/safety/editorial review—not star count alone—before promoting a recipe into the Mise catalog.
+- **Terms & conditions in Settings — Done:** make the beta terms, general-wellness limitation, user-content rules, and third-party-data limitations available under Account & support.
 
 ### 2. Food types, physical storage, and smarter freshness — In progress
 

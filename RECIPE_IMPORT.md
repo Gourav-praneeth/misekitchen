@@ -2,7 +2,7 @@
 
 Use Recipes → Import link in a signed-in kitchen. Paste a public recipe page, preview it and save each dish separately. Use one ingredient or step per line. Prefix section headings with a hash and space. “As written” means the original batch. Supply the original serving count under Edit before scaling.
 
-The reader uses the existing Supabase URL and publishable key. It requires the recipe_import migration. No paid API or new secret is needed. Vite alone serves the UI. The authenticated reader runs on Vercel. Set VITE_DISABLE_RECIPE_IMPORT=true and rebuild to hide new imports while retaining editing. The API uses an account quota of 15 attempts per ten minutes and logs failure categories without links or page contents.
+The reader uses the existing Supabase URL and publishable key. It requires the recipe_import migration. No paid API or new secret is needed. For local demo kitchens, `npm run dev` serves recipe previews on localhost only, with a shared limit of 15 attempts per ten minutes. The authenticated reader runs on Vercel. Set VITE_DISABLE_RECIPE_IMPORT=true and rebuild to hide new imports while retaining editing. The API uses an account quota of 15 attempts per ten minutes and logs failure categories without links or page contents.
 
 The preview holds drafts in tab storage by user, kitchen and dish. Only explicit saves write recipes, using household policies and an updated_at comparison. Retrying an interrupted save reuses the ID. Updates retain plan and favorite references. Existing shopping lists remain unchanged. Database nulls represent absent recipe values and grocery amounts. Zero in a plan or history means a batch with no known serving count. The client uses zero for absent numbers and the unit “as needed” for unmeasured items.
 

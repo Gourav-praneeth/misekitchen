@@ -5,6 +5,7 @@ import ErrorBoundary from './ErrorBoundary'
 import './styles.css'
 import './interface.css'
 import './meals.css'
+import './dropdown.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

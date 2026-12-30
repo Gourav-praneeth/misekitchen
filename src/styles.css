@@ -872,6 +872,15 @@ h1, h2 { font-family: 'Fraunces', serif; font-weight: 500; }
 .reminder-settings-card { align-content: start; }
 .reminder-toggle { background: #fff; }
 .privacy-note { font-size: 11px; }
+.terms-dialog { display: flex; flex-direction: column; width: min(720px, calc(100vw - 32px)); max-height: min(820px, calc(100vh - 32px)); overflow: hidden; }
+.terms-dialog .modal-head { flex: 0 0 auto; }
+.terms-dialog .modal-head p { margin-top: 4px; color: #6b766f; font-size: 12px; }
+.terms-content { display: grid; flex: 1 1 auto; gap: 20px; min-height: 0; margin: 4px -4px 20px 0; padding: 0 20px 4px 0; overflow-y: auto; }
+.terms-content section { display: grid; gap: 6px; }
+.terms-content h3 { margin: 0; color: var(--ink); font-size: 14px; }
+.terms-content p { margin: 0; color: #59665e; font-size: 12px; line-height: 1.65; }
+.terms-content .terms-summary { padding: 14px 16px; border-radius: 12px; background: #f0f3ed; color: #34483b; font-weight: 600; }
+.terms-dialog > .submit-button { flex: 0 0 auto; }
 
 @media (max-width: 820px) {
   .settings-workspace { grid-template-columns: 190px minmax(0, 1fr); gap: 24px; }

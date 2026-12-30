@@ -276,3 +276,33 @@ svg.dish-art {
   height: 30px;
 }
 .dish-shelves + .recommendation-nudge { margin-top: 24px; }
+
+.recipe-views {
+  display: flex;
+  gap: clamp(12px, 4vw, 32px);
+  border-bottom: 1px solid #d5dacf;
+  margin: 0 0 16px;
+}
+.recipe-views button {
+  min-height: 44px;
+  padding: 0 2px;
+  margin-bottom: -1px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--secondary-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.recipe-views button:is(:hover, [aria-pressed=true]) { color: var(--green); border-color: currentColor; }
+
+.recipe-find .meal-picker-search { flex-basis: 160px; }
+.recipe-views button:focus-visible { outline: 2px solid var(--green); }
+.sheet-body .ingredient-list > div { grid-template-columns: 22px minmax(0, 1fr) fit-content(38%); overflow-wrap: anywhere; }
+.sheet-body .ingredient-list small { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .recipe-views { justify-content: space-between; gap: 4px; }
+  .recipe-views button { font-size: 13px; }
+  .recipe-find:has(.mise-select + .mise-select) .meal-picker-search { flex-basis: 100%; }
+}

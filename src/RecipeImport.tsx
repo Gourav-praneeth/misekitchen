@@ -1,3 +1,4 @@
+import { Dropdown } from './Dropdown'
 import VideoInput from './VideoInput'
 import { organizeVideo, recipeLinks, videoLink, type VideoInfo } from './videoRecipe'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -288,12 +289,12 @@ export function RecipeImport({
                   </p>
                   <label>
                     Recipe from this collection
-                    <select
+                    <Dropdown
                       required
                       data-initial-focus
                       value={dish}
-                      onChange={(e) => {
-                        setDish(e.target.value)
+                      onValueChange={choice => {
+                        setDish(choice)
                         warn('')
                       }}
                     >
@@ -303,7 +304,7 @@ export function RecipeImport({
                           {choice.name}
                         </option>
                       ))}
-                    </select>
+                    </Dropdown>
                   </label>
                   {collection.partial.length > 0 && (
                     <button

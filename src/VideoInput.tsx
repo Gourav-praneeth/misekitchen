@@ -1,3 +1,4 @@
+import { Dropdown } from './Dropdown'
 import { useEffect, useRef, useState } from 'react'
 import type { VideoInfo } from './videoRecipe'
 import { recipeLinks } from './videoRecipe'
@@ -102,10 +103,10 @@ export default function VideoInput({ video, caption, change, link, reading }: Pr
         </p>
         <label>
           What should Mise read?
-          <select value={mode} disabled={!!status} onChange={(e) => setMode(e.target.value)}>
+          <Dropdown value={mode} disabled={!!status} onValueChange={choice => setMode(choice)}>
             <option value="speech">Spoken instructions</option>
             <option value="text">On-screen ingredients and steps</option>
-          </select>
+          </Dropdown>
         </label>
         <label>
           Video, audio or screenshot
