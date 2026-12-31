@@ -38,7 +38,7 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 - [x] Verify two signed-in members receive live inventory, grocery, meal, serving and weekly template updates. Verify Undo after the other account sees a deletion.
 - [ ] Disconnect one member, edit from both accounts, reconnect and verify both sets of changes survive a reload.
 
-Meal Planner 2.1 is implemented locally. The live check covered the earlier planner. The configured database still lacks the leftover column.
+Meal Planner 2.1 is live. Two members verified concurrent edits in Testing Kitchen. Disconnected editing and phone timing remain open.
 
 ### Next product focus: What I Can Make and Meal Planner
 
@@ -118,8 +118,9 @@ Exit criteria: shopping is fast on a phone, actual package quantities reach inve
 - [x] Treat leftovers as prepared portions in shopping, cooking time, history, repeats and templates.
 - [x] Flag occupied slots, repeated cooks and ingredients past their use-by date on the planned day.
 - [x] Summarize remaining cooking time, missing groceries and distinct use-soon ingredients.
-- [ ] Apply the planner migration and verify shared edits, offline moves and templates with two signed-in members.
-- [ ] Compare planning time on a phone and smoke-test the deployed client.
+- [x] Apply both planner migrations and smoke-test the deployed client with two signed-in members, including shared edits, moves and templates.
+- [ ] Move a meal offline while a second member edits the destination, reconnect and verify both plans after reload.
+- [ ] Compare planning time on a phone.
 
 Exit criteria: planning a useful week on a phone is faster than building the same plan one slot at a time.
 

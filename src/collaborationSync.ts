@@ -88,6 +88,28 @@ export function rebasePendingKitchen(
   }
 }
 
+// Planner dialogs use row identity to detect stale drafts. A full kitchen
+// refresh should only invalidate drafts whose dishes or templates changed.
+function plannerVersion(row: MealPlanEntry | MealPlanTemplate) {
+  const value = 'mealSlot' in row
+    ? { ...row, status: row.status ?? 'pending', leftover: !!row.leftover }
+    : row
+  // Postgres JSONB can reorder keys in template entries and completions.
+  return JSON.stringify(value, (_, item) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
+      : item)
+}
+
+export function reconcilePlannerRows<T extends MealPlanEntry | MealPlanTemplate>(previous: T[] | undefined, incoming: T[]): T[] {
+  if (!previous?.length) return incoming
+  const byId = new Map(previous.map(row => [row.id, row]))
+  return incoming.map(row => {
+    const prior = byId.get(row.id)
+    return prior && plannerVersion(prior) === plannerVersion(row) ? prior : row
+  })
+}
+
 function stableRows<T extends { id?: string; name?: string }>(rows: T[]) {
   return [...rows].sort((left, right) => String(left.id || left.name || '').localeCompare(String(right.id || right.name || '')))
 }

@@ -60,6 +60,10 @@ Local PostgreSQL 17 validation passed with simulated auth identities. A separate
 
 On December 31, 2026, two signed-in members used the deployed client in separate browsers. Both received live grocery and inventory changes, a new snack, a serving edit and weekly template creation and removal. Grocery and meal Undo both restored a deletion already visible to the other member. After cleanup and reload both accounts showed 11 ingredients, an empty grocery list, no meals for the week and no templates. Activity history retains the test events.
 
-The deployed picker scheduled a recipe directly. A zero-row query to the configured database returned PostgreSQL error 42703 for `meal_plan_entries.leftover`. Apply the planner migrations in order before testing prepared portions, multi-dish moves and saved meals with the matching client. The local client now checks column availability before sending a leftover in a dish or template.
+## Meal Planner 2.1 rollout · December 31, 2026
 
-The pending planner portions migration includes the move and template conflict checks. For a database already running an earlier revision of that migration, deliver the updated `save_meal_workspace` function in a follow-up migration. Do not replay the column addition.
+Applied the planner portions and multiple dishes migrations together through the Supabase SQL editor. Verified the leftover column, removal of slot uniqueness and the deployed workspace writer. The project had no CLI migration history table. Reconcile migration history before any future CLI push.
+
+Two signed-in members in Testing Kitchen added dishes to the same lunch, checked leftover exclusions in grocery preview and cooking history, changed servings, used Undo, edited and reused a saved meal, and moved lunch while adding another dish at the destination. All five dishes survived a reload in both browsers. An unrelated refresh invalidated an open dinner dialog. Planner refreshes now reuse unchanged dishes and templates so only affected dialogs become stale.
+
+Live disconnected editing and a timed phone comparison remain open.

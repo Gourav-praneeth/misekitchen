@@ -1,6 +1,7 @@
-import { transferMealGroup } from "./mealPlanner"
+import type { MealPlanEntry } from './types'
+import { sameMealGroup, transferMealGroup } from "./mealPlanner"
 import { describe, expect, it } from 'vitest'
-import { acceptKitchenCollections, acceptKitchenSnapshot, acknowledgeForcedCollections, changedKitchenCollections, changedSnapshotRows, forceKitchenCollections, kitchenFingerprints, pendingForcedCollections, rebasePendingKitchen, removedSnapshotRowIds, retainExistingGroceryItemIds, unseenGroceryItemIds, type CollaborativeKitchenSnapshot } from './collaborationSync'
+import { acceptKitchenCollections, acceptKitchenSnapshot, acknowledgeForcedCollections, changedKitchenCollections, changedSnapshotRows, forceKitchenCollections, kitchenFingerprints, pendingForcedCollections, rebasePendingKitchen, reconcilePlannerRows, removedSnapshotRowIds, retainExistingGroceryItemIds, unseenGroceryItemIds, type CollaborativeKitchenSnapshot } from './collaborationSync'
 
 const empty: CollaborativeKitchenSnapshot = {
   inventory: [], grocery: [], stapleGroups: [], staples: [], recipes: [], mealPlan: [], mealPlanTemplates: [],
@@ -228,4 +229,31 @@ it('keeps an offline group move together if a member changes one source dish', (
   const cloud = {...empty, mealPlan:[rice,{...salad, servings:4}]}
   const pending = {...empty, mealPlan:transferMealGroup(dishes, dishes, '2026-12-26', 'lunch', true)}
   expect(rebasePendingKitchen(cloud, pending, {...empty,mealPlan:dishes}).mealPlan).toEqual(cloud.mealPlan)
+})
+
+describe('planner dialogs across kitchen refreshes', () => {
+  const dinner: MealPlanEntry = { id: 'd', mealSlot: 'dinner', recipeId: 'rice', date: '2026-12-31', servings: 2 } as const
+  const lunch = { ...dinner, mealSlot: 'lunch', id: 'l' } as const
+
+  it('keeps dinner open after lunch is deleted and server defaults arrive', () => {
+    const rows = reconcilePlannerRows([lunch, dinner], [{ ...dinner, status: 'pending', leftover: false }])
+    expect(rows).toHaveLength(1)
+    expect(sameMealGroup(rows, [dinner])).toBe(true)
+  })
+
+  it('invalidates drafts after actual edits and drops acknowledged transfer metadata', () => {
+    for (const edit of [{ servings: 3 }, { leftover: true }, { status: 'skipped' as const }, { id: 'new' }]) {
+      expect(sameMealGroup(reconcilePlannerRows([dinner], [{ ...dinner, ...edit }]), [dinner])).toBe(false)
+    }
+    expect(reconcilePlannerRows([{ ...dinner, transferGroup: 'move' }], [dinner])[0]).toBe(dinner)
+  })
+
+  it('ignores template key order but detects a serving change', () => {
+    const entry = { dayOffset: 0, mealSlot: 'dinner', servings: 1, recipeId: 'rice' } as const
+    const template = { id: 't', name: 'Dinner', entries: [entry] }
+    const refreshed = { ...template, entries: [{ servings: 1, dayOffset: 0, recipeId: 'rice', mealSlot: 'dinner' as const }] }
+    expect(reconcilePlannerRows([template], [refreshed])[0]).toBe(template)
+    refreshed.entries[0].servings++
+    expect(reconcilePlannerRows([template], [refreshed])[0]).toBe(refreshed)
+  })
 })

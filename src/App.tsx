@@ -4,7 +4,7 @@ import { ingredientColumns, matchesCategory } from './recipeDisplay'
 import { RecipeImport } from './RecipeImport'
 import { scaleFor,scaled,lineText,fields } from './importModel'
 import { Link2 } from 'lucide-react'
-import { mealConflicts, templateConflicts } from './collaborationSync'
+import { mealConflicts, reconcilePlannerRows, templateConflicts } from './collaborationSync'
 import {mealStatusChanges,restoreMealStatuses,unfinishedDish,type TrackingStatus,convertedId,isQuick,linkUpcoming,quickMeal,withOccurrences,pendingGroceries} from './mealActions'
 import {Dish} from './Dish'
 import {artLabels} from './dishArt'
@@ -265,7 +265,9 @@ function App() {
       const nextGrocery = normalizeLegacyGrocery(cloud.grocery).items.map((item) => resolveGroceryPresentation(item, mappings))
       const shared: CollaborativeKitchenSnapshot = {
         inventory: nextInventory, grocery: nextGrocery, stapleGroups: cloud.stapleGroups, staples: cloud.staples,
-        recipes: cloud.recipes, mealPlan: cloud.mealPlan, mealPlanTemplates: cloud.mealPlanTemplates,
+        recipes: cloud.recipes,
+        mealPlan: reconcilePlannerRows(syncBaselineSnapshot.current?.mealPlan, cloud.mealPlan),
+        mealPlanTemplates: reconcilePlannerRows(syncBaselineSnapshot.current?.mealPlanTemplates, cloud.mealPlanTemplates),
       }
       applyingRemoteSnapshot.current = true
       syncBaseline.current = kitchenFingerprints(shared)
@@ -275,8 +277,8 @@ function App() {
       setStapleGroups(cloud.stapleGroups)
       setStaples(cloud.staples)
       setCustomRecipes(cloud.recipes)
-      setMealPlan(cloud.mealPlan)
-      setMealPlanTemplates(cloud.mealPlanTemplates)
+      setMealPlan(shared.mealPlan)
+      setMealPlanTemplates(shared.mealPlanTemplates)
       setCookingHistory(cloud.cookingHistory)
       setProductMemory(cloud.productMemory)
       setStorageAreas(cloud.storageAreas)
@@ -640,7 +642,9 @@ function App() {
         inventory: collapseInventoryPresence(normalizeLegacyInventory(snapshot.inventory).items.map((item) => withExpirationDate(item))),
         grocery: normalizeLegacyGrocery(snapshot.grocery).items,
         stapleGroups: snapshot.stapleGroups || [], staples: snapshot.staples || [],
-        recipes: snapshot.recipes || [], mealPlan: snapshot.mealPlan || [], mealPlanTemplates: snapshot.mealPlanTemplates || [],
+        recipes: snapshot.recipes || [],
+        mealPlan: reconcilePlannerRows(syncBaselineSnapshot.current?.mealPlan, snapshot.mealPlan || []),
+        mealPlanTemplates: reconcilePlannerRows(syncBaselineSnapshot.current?.mealPlanTemplates, snapshot.mealPlanTemplates || []),
       }
       syncBaselineSnapshot.current = shared
       syncBaseline.current = kitchenFingerprints(shared)
@@ -649,8 +653,8 @@ function App() {
       setStapleGroups(snapshot.stapleGroups || [])
       setStaples(snapshot.staples || [])
       setCustomRecipes(snapshot.recipes || [])
-      setMealPlan(snapshot.mealPlan || [])
-      setMealPlanTemplates(snapshot.mealPlanTemplates || [])
+      setMealPlan(shared.mealPlan)
+      setMealPlanTemplates(shared.mealPlanTemplates)
       setCookingHistory(snapshot.cookingHistory || [])
       setProductMemory(snapshot.productMemory || [])
       setStorageAreas(snapshot.storageAreas || defaultStorageAreas)
