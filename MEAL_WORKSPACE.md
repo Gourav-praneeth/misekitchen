@@ -70,4 +70,12 @@ Two signed-in members in Testing Kitchen added dishes to the same lunch, checked
 
 With Chrome’s Network panel set to Offline for one production tab, the first member moved a two-dish lunch from December 31 to January 1 and added lemons. The second member still saw the original lunch, added three servings of oats at the destination and added avocados. Restoring No throttling triggered automatic sync. Both accounts retained one January 1 lunch with separate one- and three-serving oats and twelve servings of chicken salad, an empty source slot and both groceries after reload. Test entries were removed. The test kitchen returned to 11 ingredients, zero groceries and an empty week.
 
-The timed phone comparison remains open.
+## iPhone usability · December 31, 2026
+
+In the installed app through iPhone Mirroring, selecting Household or a different kitchen dismissed the list and could focus the field behind it. Verified both selections by touch after switching short iOS lists to the native picker. A separate 320-pixel browser check measured each weekday button at 44 × 52 CSS pixels, up from 39 × 52, with no horizontal overflow.
+
+Repeat next week opens the earliest copied day and reports the number of meals copied and skipped. If all corresponding slots are occupied, it stays on the source week and explains why nothing was copied.
+
+On the physical iPhone, starting with Monday selected, entering one serving of overnight oats for breakfast on each weekday of January 4–8, 2027 took 19 taps and 15.553 seconds of active automation time. Starting from that completed plan, Repeat next week took one tap and 0.774 seconds for January 11–15. Both views showed five meals over five days, 50 cooking minutes and two missing items. The repeated plan opened on Monday.
+
+This single run summed successful mirrored taps and their accessibility checks. It excludes setup, pauses, a mirroring interruption, and subsequent rendering and sync checks. These figures measure the interaction cost of reusing an existing plan. They do not estimate human decision time or the time to create a new menu.

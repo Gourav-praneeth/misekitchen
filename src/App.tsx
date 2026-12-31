@@ -1457,7 +1457,7 @@ function MealDestinationFields({date, setDate, mealSlot, setMealSlot, minimum}: 
   minimum: string
 }) {
   return (
-    <div className="form-row">
+    <div className="form-row meal-destination">
       <label>
         Date
         <input

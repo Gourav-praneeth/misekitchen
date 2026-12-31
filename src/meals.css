@@ -584,3 +584,15 @@ svg.dish-art {
 .template-search button:hover { background: var(--light-green); }
 .template-search button:disabled, .template-editor button:disabled { opacity: .5; cursor: default; }
 .template-editor footer { justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+
+/* Constrain the native date editor inside its own grid cell on iPhone. */
+.modal .meal-destination > label { grid-template-columns: minmax(0, 1fr); }
+@supports (-webkit-touch-callout: none) {
+  .modal .meal-destination input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 46px;
+    padding-inline: 6px;
+  }
+  .modal .meal-destination select.mise-select { height: 46px; }
+}

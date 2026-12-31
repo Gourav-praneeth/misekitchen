@@ -38,14 +38,14 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 - [x] Verify two signed-in members receive live inventory, grocery, meal, serving and weekly template updates. Verify Undo after the other account sees a deletion.
 - [x] Disconnect one member, edit from both accounts, reconnect and verify both sets of changes survive a reload.
 
-Meal Planner 2.1 is live. Two members verified concurrent edits in Testing Kitchen. Offline edits survived reconnection and reload in both accounts. Phone timing remains open.
+Meal Planner 2.1 is live. Two members verified concurrent edits in Testing Kitchen. Offline edits survived reconnection and reload in both accounts. On a physical iPhone, repeating five weekday breakfasts took one tap compared with 19 for manual entry.
 
 ### Next product focus: What I Can Make and Meal Planner
 
 Once the final shared-kitchen validation is complete, focus the next product cycle here:
 
 - **What I Can Make 2.1 — Next:** add a dedicated healthy-and-easy meal-prep collection; make prep time, servings, storage/reheat guidance, available ingredients, and missing groceries easy to compare; let a recommendation move directly into an open meal-plan slot.
-- **Meal Planner 2.1 — In progress** · Validate the shared planning workflow in section 6.
+- **Meal Planner 2.1 — Done** · Shared planning and iPhone comparison verified in section 6.
 - **Nutrition education — Candidate:** show a simple meal composition summary for protein, carbohydrates, and fiber using clearly labeled estimates. Keep this educational rather than prescriptive, avoid scoring food as “good” or “bad,” and do not delay the core planning workflow for it.
 - **Community recipes — Candidate:** let authors opt in to publishing a recipe, moderate submissions before public discovery, show ratings only after enough verified ratings, and use quality/safety/editorial review—not star count alone—before promoting a recipe into the Mise catalog.
 - **Terms & conditions in Settings — Done:** make the beta terms, general-wellness limitation, user-content rules, and third-party-data limitations available under Account & support.
@@ -104,7 +104,7 @@ Exit criteria: a user can understand why a meal was suggested and act on it in o
 
 Exit criteria: shopping is fast on a phone, actual package quantities reach inventory, and no duplicate is inflated without enough source information.
 
-### 6. Meal Planner 2.1 — In progress (validation)
+### 6. Meal Planner 2.1 — Done
 
 - [x] Suggest ranked recipes in open slots and preview missing ingredients at the selected serving size.
 - [x] Group multiple dishes under one meal, with separate servings, groceries and cooking status.
@@ -120,7 +120,7 @@ Exit criteria: shopping is fast on a phone, actual package quantities reach inve
 - [x] Summarize remaining cooking time, missing groceries and distinct use-soon ingredients.
 - [x] Apply both planner migrations and smoke-test the deployed client with two signed-in members, including shared edits, moves and templates.
 - [x] Move a meal offline while a second member edits the destination, reconnect and verify both plans after reload.
-- [ ] Compare planning time on a phone.
+- [x] Compare planning time on a phone. See [iPhone measurements](MEAL_WORKSPACE.md#iphone-usability--december-31-2026) for the five-day comparison and timing limits.
 
 Exit criteria: planning a useful week on a phone is faster than building the same plan one slot at a time.
 
