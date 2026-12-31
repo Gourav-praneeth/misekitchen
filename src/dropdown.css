@@ -1,4 +1,5 @@
 /* Shared form controls and top-layer menus. */
+body select.mise-select,
 body button.mise-select {
   display: flex;
   align-items: center;
@@ -112,3 +113,11 @@ body .unit-picker button.mise-select span { white-space: normal; overflow-wrap: 
   body .recipe-find button.mise-select, body .mise-panel.two-columns > button { font-size: 13px; gap: 4px; padding-inline: 8px; }
   .recipe-find .meal-picker-search { flex-basis: 125px; }
 }
+
+body select.mise-select {
+  display: block;
+  appearance: auto;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+body .member-actions select.mise-select { width: auto; min-width: 96px; }

@@ -34,9 +34,7 @@ function usePanel(ref: RefObject<HTMLDivElement | null>, trigger?: RefObject<HTM
       panel.style.left = Math.max(12, Math.min(box.left < window.innerWidth / 2 ? box.left : box.right - width, window.innerWidth - width - 12)) + 'px'
       panel.style.top = Math.max(top + 8, up ? box.top - panel.offsetHeight - 6 : box.bottom + 6) + 'px'
     }
-    // Options already portal into the active dialog or body. A second
-    // top layer can send iPhone taps to the form behind the visible list.
-    if (panel.hasAttribute('popover')) panel.showPopover?.()
+    panel.showPopover?.()
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel)
@@ -135,6 +133,17 @@ export function Dropdown({ value, onValueChange, children, options, required, ..
   const [host, setHost] = useState<HTMLElement | null>(null)
   const list = options ?? choices(children)
   const selected = list.find(item => item.value === String(value)) ?? list[0]
+  // On iPhone, a tap in a floating list can activate an input behind it.
+  // Let iOS own hit testing and focus for ordinary, non-searchable lists.
+  if (list.length < 12 && typeof CSS !== 'undefined' && CSS.supports('-webkit-touch-callout', 'none')) {
+    return <select {...props} className="mise-select" value={selected?.value ?? ''}
+      required={required} onChange={event => onValueChange(event.currentTarget.value)}>
+      {options ? list.map(item => <option key={item.value} value={item.value}
+        disabled={item.disabled || (!!required && !item.value)}>
+        {item.label}{item.count === undefined ? '' : ' (' + item.count + ')'}
+      </option>) : children}
+    </select>
+  }
   function show() {
     setHost(trigger.current?.closest('dialog') ?? document.body)
   }
@@ -170,7 +179,7 @@ function Options({ id, trigger, options, selected, required, close, dismiss, cho
   const visible = options.filter(item => item.label.toLowerCase().includes(query.trim().toLowerCase()))
   usePanel(ref, trigger)
   useDismiss(ref, dismiss, trigger)
-  return <div id={id} ref={ref} role="group" aria-label="Choices"
+  return <div id={id} ref={ref} popover="manual" role="group" aria-label="Choices"
     className={'mise-panel' + (grid ? ' two-columns' : '')}
     data-wide={grid || searchable || options.some(o => o.label.length > 24) ? 'yes' : undefined}
     onKeyDown={event => navigate(event, close)}>
