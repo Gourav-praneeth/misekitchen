@@ -36,7 +36,7 @@ import { inviteCodeIsValid, normalizeInviteCode } from './household'
 import { legacyFoodMappings, normalizeLegacyGrocery, normalizeLegacyInventory, resolveGroceryPresentation, resolveInventoryPresentation } from './legacyCompatibility'
 import { groceryCategory, groceryEmoji, groceryItemsFromText, inventoryItemFromGrocery, mergeGroceryItems, mergeInventoryItems, purchasedGroceryAmount } from './inventoryIntelligence'
 import { dietPreferences, emptyFoodPreferences, foodIntolerances, foodPreferenceSummary } from './foodPreferences'
-import { isMealTemplate, templateFromMeal, dishesFromTemplate, scalableDish, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, canMoveMeal, sameMealGroup, transferMealGroup, transferMeal, weekOverview, mealTiming, addWeeks, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, dishId, mealCount, mealPlanTemplateFromWeek, mealSlots, repeatMealPlanWeek, startOfWeek, weekDates } from './mealPlanner'
+import { isMealTemplate, templateFromMeal, dishesFromTemplate, scalableDish, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, canMoveMeal, sameMealGroup, transferMealGroup, transferMeal, weekOverview, mealTiming, addWeeks, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, dishId, mealCount, mealPlanTemplateFromWeek, mealSlots, repeatMealPlanWeek, weekRepeatSummary, startOfWeek, weekDates } from './mealPlanner'
 import { defaultMealReminderPreferences, mealReminderLabel, mealRemindersForToday, normalizeMealReminderPreferences, type MealReminder, type MealReminderPreferences } from './mealReminders'
 import { formatAmount } from './measurements'
 import { collapseInventoryPresence, hasIngredient, removeIngredients } from './inventoryPresence'
@@ -2229,8 +2229,15 @@ function MealPlanner({
   }
 
   function repeatWeek() {
-    setEntries((current) => repeatMealPlanWeek(current, weekStart))
-    setWeekStart((current) => addWeeks(current, 1))
+    const destination = addWeeks(weekStart, 1)
+    const next = repeatMealPlanWeek(entries, weekStart)
+    const added = next.slice(entries.length)
+    const { firstDay, message } = weekRepeatSummary(added, meals, destination)
+    if (firstDay < 0) return notify(message)
+    setEntries(next)
+    setWeekStart(destination)
+    setSelectedDay(firstDay)
+    notify(message)
   }
 
   return (

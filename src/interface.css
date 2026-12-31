@@ -244,6 +244,9 @@ dialog .modal:has(> .modal-head) { padding-top: 0; }
   .week-toolbar .today-button { padding: 0 6px; }
   .day-selector { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 10px 0; }
   .day-selector button { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border: 0; border-radius: 10px; background: transparent; font-size: 12px; cursor: pointer; }
+  @media (max-width: 355px) {
+    .day-selector { margin-inline: -12px; gap: 0; }
+  }
   .day-selector strong { font-size: 16px; }
   .day-selector button[aria-current] { background: #e1e9db; }
   .day-selector button[aria-pressed=true] { background: var(--green); color: white; }

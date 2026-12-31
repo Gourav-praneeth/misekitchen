@@ -34,7 +34,9 @@ function usePanel(ref: RefObject<HTMLDivElement | null>, trigger?: RefObject<HTM
       panel.style.left = Math.max(12, Math.min(box.left < window.innerWidth / 2 ? box.left : box.right - width, window.innerWidth - width - 12)) + 'px'
       panel.style.top = Math.max(top + 8, up ? box.top - panel.offsetHeight - 6 : box.bottom + 6) + 'px'
     }
-    panel.showPopover?.()
+    // Options already portal into the active dialog or body. A second
+    // top layer can send iPhone taps to the form behind the visible list.
+    if (panel.hasAttribute('popover')) panel.showPopover?.()
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel)
@@ -168,7 +170,7 @@ function Options({ id, trigger, options, selected, required, close, dismiss, cho
   const visible = options.filter(item => item.label.toLowerCase().includes(query.trim().toLowerCase()))
   usePanel(ref, trigger)
   useDismiss(ref, dismiss, trigger)
-  return <div id={id} ref={ref} popover="manual" role="group" aria-label="Choices"
+  return <div id={id} ref={ref} role="group" aria-label="Choices"
     className={'mise-panel' + (grid ? ' two-columns' : '')}
     data-wide={grid || searchable || options.some(o => o.label.length > 24) ? 'yes' : undefined}
     onKeyDown={event => navigate(event, close)}>

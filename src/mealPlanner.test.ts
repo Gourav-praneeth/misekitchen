@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { templateFromMeal, dishesFromTemplate, isMealTemplate, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, mealCount, transferMealGroup, transferMeal, weekOverview, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, mealPlanTemplateFromWeek, repeatMealPlanWeek, startOfWeek, weekDates } from './mealPlanner'
+import { templateFromMeal, dishesFromTemplate, isMealTemplate, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, mealCount, transferMealGroup, transferMeal, weekOverview, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, mealPlanTemplateFromWeek, repeatMealPlanWeek, weekRepeatSummary, startOfWeek, weekDates } from './mealPlanner'
 import type { InventoryItem, MealPlanEntry, Recipe } from './types'
 
 const recipe: Recipe = {
@@ -276,5 +276,20 @@ describe('saved meal templates', () => {
     const legacy = mealPlanTemplateFromWeek('week','Week',[first],week)
     expect(isMealTemplate(legacy)).toBe(false)
     expect(dishesFromTemplate(legacy,first.date,'lunch')).toEqual([])
+  })
+})
+
+describe('repeat week feedback', () => {
+  const monday = new Date(2027, 0, 4)
+  const dish: MealPlanEntry = { id: 'a', recipeId: 'oats', date: '2027-01-08', mealSlot: 'breakfast', servings: 1 }
+  it('opens the earliest copied day and counts meals rather than dishes', () => {
+    const tuesday = { ...dish, date: '2027-01-05', id: 'b' }
+    expect(weekRepeatSummary([dish, tuesday, { ...tuesday, id: 'c' }], 3, monday))
+      .toEqual({ firstDay: 1, message: '2 meals copied · 1 already planned' })
+  })
+  it('explains when the destination has no matching openings', () => {
+    expect(weekRepeatSummary([], 1, monday)).toEqual({
+      firstDay: -1, message: 'Nothing copied. All matching slots are already planned.',
+    })
   })
 })

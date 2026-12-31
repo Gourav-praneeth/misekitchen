@@ -81,6 +81,16 @@ export function repeatMealPlanWeek(entries: MealPlanEntry[], sourceWeekStart: Da
     existing.date === copy.date && existing.mealSlot === copy.mealSlot))]
 }
 
+export function weekRepeatSummary(added: MealPlanEntry[], total: number, destination: Date) {
+  const copied = mealCount(added)
+  const skipped = total - copied
+  const firstDay = weekDates(destination).findIndex(day => added.some(entry => entry.date === localDateKey(day)))
+  const message = copied === 0 ? 'Nothing copied. All matching slots are already planned.'
+    : copied + (copied === 1 ? ' meal copied' : ' meals copied') +
+      (skipped ? ' · ' + skipped + ' already planned' : '')
+  return { firstDay, message }
+}
+
 export function mealPlanTemplateFromWeek(id: string, name: string, entries: MealPlanEntry[], sourceWeekStart: Date): MealPlanTemplate {
   const sourceDates = weekDates(sourceWeekStart).map(localDateKey)
   return {
