@@ -257,3 +257,22 @@ describe('planner dialogs across kitchen refreshes', () => {
     expect(reconcilePlannerRows([template], [refreshed])[0]).toBe(refreshed)
   })
 })
+
+it('merges offline groceries and a group move with another serving of the same recipe at the destination', () => {
+  const oats: MealPlanEntry = { id: 'a', occurrence: 'first', mealSlot: 'lunch', recipeId: 'oats', date: '2026-12-31', servings: 1 }
+  const dishes = [oats, { ...oats, id: 'b', occurrence: 'second', recipeId: 'salad', servings: 12 }]
+  const date = '2027-01-01'
+  const remote = { ...oats, id: 'c', occurrence: 'third', date, servings: 3 }
+  const moved = transferMealGroup(dishes, dishes, date, 'lunch', true)
+  const lemons = { id: 'lemons', name: 'Lemons', amount: 1, unit: 'item', checked: false }
+  const avocados = { ...lemons, id: 'avocados', name: 'Avocados' }
+  const result = rebasePendingKitchen(
+    { ...empty, mealPlan: [...dishes, remote], grocery: [avocados] },
+    { ...empty, mealPlan: moved, grocery: [lemons] },
+    { ...empty, mealPlan: dishes },
+  )
+  expect(result.mealPlan).toHaveLength(3)
+  expect(result.mealPlan).toEqual(expect.arrayContaining([...moved, remote]))
+  expect(result.grocery).toHaveLength(2)
+  expect(result.grocery).toEqual(expect.arrayContaining([lemons, avocados]))
+})

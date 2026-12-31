@@ -66,4 +66,8 @@ Applied the planner portions and multiple dishes migrations together through the
 
 Two signed-in members in Testing Kitchen added dishes to the same lunch, checked leftover exclusions in grocery preview and cooking history, changed servings, used Undo, edited and reused a saved meal, and moved lunch while adding another dish at the destination. All five dishes survived a reload in both browsers. An unrelated refresh invalidated an open dinner dialog. Planner refreshes now reuse unchanged dishes and templates so only affected dialogs become stale.
 
-Live disconnected editing and a timed phone comparison remain open.
+## Live offline validation · December 31, 2026
+
+With Chrome’s Network panel set to Offline for one production tab, the first member moved a two-dish lunch from December 31 to January 1 and added lemons. The second member still saw the original lunch, added three servings of oats at the destination and added avocados. Restoring No throttling triggered automatic sync. Both accounts retained one January 1 lunch with separate one- and three-serving oats and twelve servings of chicken salad, an empty source slot and both groceries after reload. Test entries were removed. The test kitchen returned to 11 ingredients, zero groceries and an empty week.
+
+The timed phone comparison remains open.

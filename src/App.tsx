@@ -61,6 +61,10 @@ import { activeStorageAreas, currentStorageAreaId, defaultStorageAreas, foodGrou
 
 type View = 'home' | 'kitchen' | 'recipes' | 'planner' | 'grocery' | 'settings'
 type KitchenFoodGroup = 'All' | FoodGroup
+function reportReadStateError(error: unknown) {
+  if (navigator.onLine) console.warn('Grocery read status could not be saved.', error)
+}
+
 type SyncState = 'saved' | 'syncing' | 'error' | 'offline' | 'conflict'
 type SmartReviewItem = SmartEntryItem & { merge: boolean }
 type ToastState = { message: string; undo?: () => void }
@@ -536,18 +540,18 @@ function App() {
   }, [storageAreas, session, demoMode])
 
   useEffect(() => {
-    if (!session || demoMode) return
+    if (!isOnline || !userId || demoMode) return
     let active = true
-    loadFoodPreferences(session.user.id)
+    loadFoodPreferences(userId)
       .then((preferences) => { if (active) setFoodPreferences(preferences) })
-      .catch((error) => console.error('Food preferences could not be loaded.', error))
+      .catch((error) => { if (active) console.error('Food preferences could not be loaded.', error) })
     return () => { active = false }
-  }, [session, demoMode])
+  }, [isOnline, userId, demoMode])
 
   useEffect(() => {
-    if (!session || !householdId || !cloudReady || demoMode) return
+    if (!isOnline || !userId || !householdId || !cloudReady || demoMode) return
     let active = true
-    Promise.all([loadHouseholdFoodMappings(householdId), loadGroceryLastSeen(householdId, session.user.id)])
+    Promise.all([loadHouseholdFoodMappings(householdId), loadGroceryLastSeen(householdId, userId)])
       .then(([mappings, lastSeen]) => {
         if (!active) return
         setFoodMappings(mappings)
@@ -555,12 +559,12 @@ function App() {
         setInventory((current) => current.map((item) => resolveInventoryPresentation(item, mappings)))
         const decoratedGrocery = groceryRef.current.map((item) => resolveGroceryPresentation(item, mappings))
         setGrocery(decoratedGrocery)
-        setNewGroceryIds(unseenGroceryItemIds(decoratedGrocery, session.user.id, lastSeen))
-        if (!lastSeen) void markGrocerySeen(householdId, session.user.id)
+        setNewGroceryIds(unseenGroceryItemIds(decoratedGrocery, userId, lastSeen))
+        if (!lastSeen) void markGrocerySeen(householdId, userId).catch(reportReadStateError)
       })
-      .catch((error) => console.error('Household collaboration details could not be loaded.', error))
+      .catch((error) => { if (active) console.error('Household collaboration details could not be loaded.', error) })
     return () => { active = false }
-  }, [session, householdId, cloudReady, demoMode])
+  }, [isOnline, userId, householdId, cloudReady, demoMode])
 
   useEffect(() => {
     if (!session || !householdId || demoMode || !foodMappingsReady || legacyIconBackfillHousehold.current === householdId) return
@@ -611,12 +615,12 @@ function App() {
   useEffect(() => {
     const was = previousView.current
     previousView.current = view
-    if (!session || !householdId || demoMode) return
+    if (!isOnline || !session || !householdId || demoMode) return
     if (view !== 'grocery' && was === 'grocery') {
-      void markGrocerySeen(householdId, session.user.id)
+      void markGrocerySeen(householdId, session.user.id).catch(reportReadStateError)
       setNewGroceryIds(new Set())
     }
-  }, [view, session, householdId, demoMode])
+  }, [view, isOnline, session, householdId, demoMode])
 
   useEffect(() => {
     if (!session || !householdId || !cloudReady || typeof BroadcastChannel === 'undefined') return
