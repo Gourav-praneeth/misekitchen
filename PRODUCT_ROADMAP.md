@@ -1,6 +1,6 @@
 # Mise product roadmap
 
-Last reviewed: December 6, 2026
+Last reviewed: December 31, 2026
 
 This file is the source of truth for Mise's implementation order. Add new ideas here when they come up, even when work temporarily moves to another feature. Moving an item does not remove it from the roadmap; record the reason in the decision log.
 
@@ -35,16 +35,17 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 - [x] Clear household “New” grocery indicators immediately when the underlying remote item is deleted.
 - [x] Preserve the open in-memory kitchen when connectivity drops and deterministically rebase offline additions, edits, deletions, and remote deletions on reconnect.
 - [x] Complete the focused My Kitchen and Grocery List accessibility pass: named filter groups, exposed selection state, dialog semantics, Escape dismissal with focus return, visible keyboard focus, and 44px mobile targets.
-- [ ] Validate the complete signed-in two-member flow end to end, including delayed Undo, offline recovery, and realtime changes from the other member.
+- [x] Verify two signed-in members receive live inventory, grocery, meal, serving and weekly template updates. Verify Undo after the other account sees a deletion.
+- [ ] Disconnect one member, edit from both accounts, reconnect and verify both sets of changes survive a reload.
 
-Meal Planner 2.1 remains intentionally deferred until this lower-friction kitchen model is validated.
+Meal Planner 2.1 is implemented locally. The live check covered the earlier planner. The configured database still lacks the leftover column.
 
 ### Next product focus: What I Can Make and Meal Planner
 
 Once the final shared-kitchen validation is complete, focus the next product cycle here:
 
 - **What I Can Make 2.1 — Next:** add a dedicated healthy-and-easy meal-prep collection; make prep time, servings, storage/reheat guidance, available ingredients, and missing groceries easy to compare; let a recommendation move directly into an open meal-plan slot.
-- **Meal Planner 2.1 — Next:** resume the mobile planning work in section 6, beginning with recommended meals, quick move/copy controls, missing-grocery preview, and explicit leftovers.
+- **Meal Planner 2.1 — In progress** · Validate the shared planning workflow in section 6.
 - **Nutrition education — Candidate:** show a simple meal composition summary for protein, carbohydrates, and fiber using clearly labeled estimates. Keep this educational rather than prescriptive, avoid scoring food as “good” or “bad,” and do not delay the core planning workflow for it.
 - **Community recipes — Candidate:** let authors opt in to publishing a recipe, moderate submissions before public discovery, show ratings only after enough verified ratings, and use quality/safety/editorial review—not star count alone—before promoting a recipe into the Mise catalog.
 - **Terms & conditions in Settings — Done:** make the beta terms, general-wellness limitation, user-content rules, and third-party-data limitations available under Account & support.
@@ -103,17 +104,22 @@ Exit criteria: a user can understand why a meal was suggested and act on it in o
 
 Exit criteria: shopping is fast on a phone, actual package quantities reach inventory, and no duplicate is inflated without enough source information.
 
-### 6. Meal Planner 2.1 — On hold
+### 6. Meal Planner 2.1 — In progress (validation)
 
-Build on the current weekly planner after recommendation ranking is available.
-
-- Add recommended meals directly into an open meal slot.
-- Improve mobile planning controls so meals can be moved or copied without cramped button stacks.
-- Preview missing groceries before a recipe is placed into the week.
-- Make leftovers and repeat servings explicit instead of treating every slot as a new cook.
-- Highlight schedule conflicts, duplicated meals, and ingredients that will expire before their planned meal.
-- Add a compact week summary for cook time, grocery impact, and use-soon ingredients rescued.
-- Preserve template, serving, household sync, and grocery calculation behavior.
+- [x] Suggest ranked recipes in open slots and preview missing ingredients at the selected serving size.
+- [x] Group multiple dishes under one meal, with separate servings, groceries and cooking status.
+- [x] Review and add missing groceries for a single meal across all its dishes, combining compatible quantities.
+- [x] Edit a saved meal’s dishes, servings, leftovers and name without changing previously planned meals.
+- [x] Save a single meal as a named template and reuse its dishes together on any date without replacing existing plans.
+- [x] Set servings for all scalable, unfinished dishes together and undo to restore each prior count.
+- [x] Delete a multi-dish meal after reviewing its dishes and restore it with one Undo.
+- [x] Mark all unfinished dishes in today's meal cooked or skipped, with one Undo for the group.
+- [x] Move or copy individual dishes and whole meals across days and weeks, preserving existing destination dishes. Meals with tracked dishes can be copied only.
+- [x] Treat leftovers as prepared portions in shopping, cooking time, history, repeats and templates.
+- [x] Flag occupied slots, repeated cooks and ingredients past their use-by date on the planned day.
+- [x] Summarize remaining cooking time, missing groceries and distinct use-soon ingredients.
+- [ ] Apply the planner migration and verify shared edits, offline moves and templates with two signed-in members.
+- [ ] Compare planning time on a phone and smoke-test the deployed client.
 
 Exit criteria: planning a useful week on a phone is faster than building the same plan one slot at a time.
 
@@ -167,6 +173,8 @@ These can be reconsidered only when the free-tier limits or beta feedback justif
 - Legacy record normalization and household icon backfill without a Supabase migration.
 
 ## Decision log
+
+- **December 30, 2026** · Resumed Meal Planner 2.1 by request after the recipe dashboard and quick meals landed. Leftovers represent portions already prepared. They do not increase a previous batch automatically.
 
 - **November 5, 2026:** The shared-kitchen reliability suite passed concurrent-addition, offline-rebase, delayed-Undo, and per-member grocery-read-state scenarios. My Kitchen and Grocery List now expose filter state to assistive technology, return focus after closing the grocery editor, and keep every mobile working control at least 44px. A simultaneous signed two-account browser session is still required before closing the final two-member validation item; physical barcode testing remains deferred.
 - **October 31, 2026:** Offline reconciliation now treats the open kitchen as the newest local source instead of reloading a possibly stale cache when connectivity drops. On reconnect, unchanged local rows respect remote deletion, independent additions merge, and genuine offline edits remain recoverable. Automated coverage is complete; a real-device offline/reconnection run remains the final shared-kitchen gate.

@@ -1,3 +1,5 @@
+import { cookingHistoryEntry } from './cookingHistory'
+import { scaleFor } from './importModel'
 import type { RecipeMatch } from './recipeIntelligence'
 import type { MealPlanEntry, Recipe } from './types'
 
@@ -43,5 +45,38 @@ export function withOccurrences(entries: MealPlanEntry[], previous: MealPlanEntr
 }
 
 export function pendingGroceries(e: MealPlanEntry) {
-  return e.status !== 'skipped' && e.status !== 'cooked'
+  return !e.leftover && unfinishedDish(e)
+}
+
+export function unfinishedDish(entry: MealPlanEntry) {
+  return entry.status !== 'cooked' && entry.status !== 'skipped'
+}
+
+export type TrackingStatus = 'cooking' | 'cooked' | 'skipped'
+
+export function mealStatusChanges(dishes: MealPlanEntry[], recipes: Recipe[], status: TrackingStatus,
+  actor: {userId?: string; name: string}, now = new Date()) {
+  const changes = new Map<MealPlanEntry, MealPlanEntry>()
+  for (const entry of dishes) {
+    if (!unfinishedDish(entry) || changes.has(entry)) continue
+    const recipe = recipes.find(r => r.id === entry.recipeId)
+    if (status === 'cooked' && !entry.leftover && !recipe) return null
+    const occurrence = entry.occurrence || crypto.randomUUID()
+    const completion = status === 'cooked' && !entry.leftover && recipe
+      ? cookingHistoryEntry({...recipe, time: isQuick(recipe) ? 0 : recipe.time},
+          scaleFor(recipe, entry.servings), actor, now, 'meal-' + occurrence)
+      : undefined
+    changes.set(entry, {...entry, occurrence, status, completion})
+  }
+  return changes
+}
+
+export function restoreMealStatuses(rows: MealPlanEntry[], changes: Map<MealPlanEntry, MealPlanEntry>) {
+  const prior = new Map([...changes].map(([before, after]) => [after.occurrence, {before, after}]))
+  return rows.map(row => {
+    const change = prior.get(row.occurrence)
+    if (!change || row.status !== change.after.status ||
+        row.completion?.cookedAt !== change.after.completion?.cookedAt) return row
+    return {...row, status: change.before.status, completion: change.before.completion}
+  })
 }

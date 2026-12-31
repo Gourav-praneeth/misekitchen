@@ -63,7 +63,7 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
       ? Math.round(((recipe.ingredients.length - missing.length) / recipe.ingredients.length) * 100)
       : 0
     const warnings = preferences ? preferenceWarnings(recipe, preferences) : []
-    const plannedEntries = (context.mealPlan || []).filter((entry) => entry.recipeId === recipe.id && entry.status !== 'skipped' && entry.status !== 'cooked' && entry.date >= today && entry.date <= upcomingDate)
+    const plannedEntries = (context.mealPlan || []).filter((entry) => !entry.leftover && entry.recipeId === recipe.id && entry.status !== 'skipped' && entry.status !== 'cooked' && entry.date >= today && entry.date <= upcomingDate)
     const planned: RecipeMatch['planned'] = plannedEntries.some((entry) => entry.date === today) ? 'today' : plannedEntries.length ? 'upcoming' : null
     const lastCooked = (context.cookingHistory || [])
       .filter((entry) => entry.recipeId === recipe.id)

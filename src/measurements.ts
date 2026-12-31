@@ -10,9 +10,11 @@ function define(aliases: string[], canonical: string, dimension: UnitDefinition[
 
 define(['ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres'], 'ml', 'volume', 1)
 define(['l', 'liter', 'liters', 'litre', 'litres'], 'L', 'volume', 1000)
-define(['tsp', 'teaspoon', 'teaspoons'], 'tsp', 'volume', 4.92892)
-define(['tbsp', 'tablespoon', 'tablespoons'], 'tbsp', 'volume', 14.7868)
-define(['cup', 'cups'], 'cups', 'volume', 236.588)
+// Derive kitchen measures from one cup so combining units preserves their ratios.
+const cupMl = 236.588
+define(['tsp', 'teaspoon', 'teaspoons'], 'tsp', 'volume', cupMl / 48)
+define(['tbsp', 'tablespoon', 'tablespoons'], 'tbsp', 'volume', cupMl / 16)
+define(['cup', 'cups'], 'cups', 'volume', cupMl)
 define(['fl oz', 'fluid ounce', 'fluid ounces'], 'fl oz', 'volume', 29.5735)
 define(['pint', 'pints'], 'pint', 'volume', 473.176)
 define(['quart', 'quarts'], 'quart', 'volume', 946.353)

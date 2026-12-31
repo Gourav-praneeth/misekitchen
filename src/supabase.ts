@@ -194,6 +194,7 @@ export async function loadCloudKitchen(householdId: string) {
     mealPlan: (mealPlanResult.data || []).map((row) => ({
       id: row.id, date: row.plan_date, recipeId: row.recipe_id,
       servings: Number(row.servings), mealSlot: row.meal_slot,
+      ...(row.leftover ? { leftover: true } : {}),
       occurrence: row.occurrence ?? undefined, status: row.meal_status ?? 'pending',
       completion: row.completion ?? undefined,
     })) as MealPlanEntry[],
@@ -270,20 +271,12 @@ export async function deleteCookingHistoryEntry(householdId: string, entryId: st
 
 async function deleteSnapshotRows(table: string, householdId: string, currentIds: string[], previousIds?: string[]) {
   if (!supabase) return
-  if (previousIds) {
-    const removedIds = removedSnapshotRowIds(currentIds.map((id) => ({ id })), previousIds.map((id) => ({ id })))
-    if (!removedIds.length) return
-    const { error } = await supabase.from(table).delete().eq('household_id', householdId).in('id', removedIds)
-    if (error) throw error
-    return
-  }
-  if (!currentIds.length) {
-    const { error } = await supabase.from(table).delete().eq('household_id', householdId)
-    if (error) throw error
-    return
-  }
-  const quotedIds = currentIds.map((id) => `"${id.replaceAll('"', '\\"')}"`).join(',')
-  const { error } = await supabase.from(table).delete().eq('household_id', householdId).not('id', 'in', `(${quotedIds})`)
+  // Initial setup has no deletion baseline. Another member may have
+  // already added rows while this device was loading the kitchen.
+  if (!previousIds) return
+  const removedIds = removedSnapshotRowIds(currentIds.map(id => ({ id })), previousIds.map(id => ({ id })))
+  if (!removedIds.length) return
+  const { error } = await supabase.from(table).delete().eq('household_id', householdId).in('id', removedIds)
   if (error) throw error
 }
 
@@ -292,12 +285,15 @@ function slotVersion(e?: MealPlanEntry) {
     ? {
         recipeId: e.recipeId,
         servings: e.servings,
+        ...(e.leftover ? { leftover: true } : {}),
         occurrence: e.occurrence ?? null,
         status: e.status || 'pending',
         completedAt: e.completion?.cookedAt ?? null,
       }
     : null
 }
+
+export const plannerUpgradeMessage = 'Leftovers need a kitchen database update. Your changes are pending on this device.'
 
 async function saveMealWorkspace(
   kitchen: string,
@@ -313,10 +309,12 @@ async function saveMealWorkspace(
     const restored = next.recipes.filter(r=>r.details && !previous?.recipes.some(p=>p.id===r.id))
     for(const recipe of restored)await persistImport(kitchen,recipe)
   }
+  // Undo schedules a save even when fingerprints match. The queue already
+  // advanced previous to the last successful write, so only send row deltas.
   const old = new Map(previous?.mealPlan.map((e) => [e.id, e]))
   const slots = selected.has('mealPlan')
     ? [
-        ...changedSnapshotRows(next.mealPlan, previous?.mealPlan, forced.has('mealPlan')).map((e) => ({
+        ...changedSnapshotRows(next.mealPlan, previous?.mealPlan).map((e) => ({
           id: e.id,
           date: e.date,
           mealSlot: e.mealSlot,
@@ -333,23 +331,27 @@ async function saveMealWorkspace(
     : []
   const changes = {
     slots,
-    recipes: selected.has('recipes') ? changedSnapshotRows(next.recipes, previous?.recipes, forced.has('recipes')).filter(r=>!r.details) : [],
+    recipes: selected.has('recipes') ? changedSnapshotRows(next.recipes, previous?.recipes).filter(r=>!r.details) : [],
     removedRecipes: selected.has('recipes') ? removedSnapshotRowIds(next.recipes, previous?.recipes) : [],
     templates: selected.has('mealPlanTemplates')
-      ? changedSnapshotRows(next.mealPlanTemplates, previous?.mealPlanTemplates, forced.has('mealPlanTemplates'))
+      ? changedSnapshotRows(next.mealPlanTemplates, previous?.mealPlanTemplates)
       : [],
     removedTemplates: selected.has('mealPlanTemplates')
       ? removedSnapshotRowIds(next.mealPlanTemplates, previous?.mealPlanTemplates)
       : [],
   }
   if (!Object.values(changes).some((rows) => rows.length)) return
-  const { error } = await supabase.rpc('save_meal_workspace', { kitchen, changes })
-  if (error) throw error
-}
-
-export async function deleteMealPlanTemplate(householdId: string, templateId: string) {
-  if (!supabase) return
-  const { error } = await supabase.from('meal_plan_templates').delete().eq('household_id', householdId).eq('id', templateId)
+  // The older workspace RPC accepts unknown JSON fields and would silently
+  // count a prepared portion as a fresh cook. Check even on an empty plan.
+  if (slots.some(slot => slot.after?.leftover) ||
+      changes.templates.some(template => template.entries.some(entry => entry.leftover))) {
+    const { error } = await supabase.from('meal_plan_entries').select('leftover').limit(0)
+    if (error?.code === '42703' || error?.code === 'PGRST204') throw new Error(plannerUpgradeMessage)
+    if (error) throw error
+  }
+  const touchedTemplates = new Set([...changes.templates.map(t => t.id), ...changes.removedTemplates])
+  const priorTemplates = previous?.mealPlanTemplates.filter(t => touchedTemplates.has(t.id)) ?? []
+  const { error } = await supabase.rpc('save_meal_workspace', { kitchen, changes: { ...changes, priorTemplates } })
   if (error) throw error
 }
 
@@ -359,7 +361,7 @@ export async function markHouseholdInitialized(householdId: string) {
   if (error) throw error
 }
 
-export async function saveInventorySnapshot(householdId: string, items: InventoryItem[], previousItems?: InventoryItem[], force = false) {
+export async function saveInventorySnapshot(householdId: string, items: InventoryItem[], previousItems?: InventoryItem[]) {
   if (!supabase) return
   const inventoryRows = (source: InventoryItem[]) => {
     const baseRows = source.map((item) => ({
@@ -377,7 +379,7 @@ export async function saveInventorySnapshot(householdId: string, items: Inventor
   }
   const productRows = inventoryRows(items)
   const previousRows = previousItems ? inventoryRows(previousItems) : undefined
-  const upserts = changedSnapshotRows(productRows, previousRows, force)
+  const upserts = changedSnapshotRows(productRows, previousRows)
   if (upserts.length) {
     let { error } = await supabase.from('inventory_items').upsert(upserts, { onConflict: 'household_id,id' })
     // Keep production saves working while the optional product-identity migration is being applied.
@@ -395,7 +397,7 @@ export async function saveInventorySnapshot(householdId: string, items: Inventor
   await deleteSnapshotRows('inventory_items', householdId, productRows.map((row) => row.id), previousRows?.map((row) => row.id))
 }
 
-export async function saveGrocerySnapshot(householdId: string, items: GroceryItem[], previousItems?: GroceryItem[], force = false) {
+export async function saveGrocerySnapshot(householdId: string, items: GroceryItem[], previousItems?: GroceryItem[]) {
   if (!supabase) return
   const rows = items.map((item) => ({
     household_id: householdId,
@@ -407,7 +409,7 @@ export async function saveGrocerySnapshot(householdId: string, items: GroceryIte
     id: item.id || `${item.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${item.unit.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     name: item.name, amount: item.amount || null, unit: item.unit, checked: item.checked, category: item.category || undefined,
   }))
-  const upserts = changedSnapshotRows(rows, previousRows, force)
+  const upserts = changedSnapshotRows(rows, previousRows)
   if (upserts.length) {
     let { error } = await supabase.from('grocery_items').upsert(upserts, { onConflict: 'household_id,id' })
     if (error && ['42703', 'PGRST204'].includes(error.code || '')) {
@@ -503,12 +505,11 @@ export async function saveStaplesSnapshot(
   staples: GroceryStaple[],
   previousGroups?: GroceryStapleGroup[],
   previousStaples?: GroceryStaple[],
-  force = false,
 ) {
   if (!supabase) return
   const groupRows = groups.map((group) => ({ household_id: householdId, id: group.id, name: group.name, sort_order: group.sortOrder }))
   const previousGroupRows = previousGroups?.map((group) => ({ household_id: householdId, id: group.id, name: group.name, sort_order: group.sortOrder }))
-  const groupUpserts = changedSnapshotRows(groupRows, previousGroupRows, force)
+  const groupUpserts = changedSnapshotRows(groupRows, previousGroupRows)
   if (groupUpserts.length) {
     const { error } = await supabase.from('grocery_staple_groups').upsert(groupUpserts, { onConflict: 'household_id,id' })
     if (error) throw error
@@ -521,7 +522,7 @@ export async function saveStaplesSnapshot(
     household_id: householdId, id: staple.id, group_id: staple.groupId,
     name: staple.name, amount: staple.amount, unit: staple.unit, sort_order: staple.sortOrder,
   }))
-  const stapleUpserts = changedSnapshotRows(stapleRows, previousStapleRows, force)
+  const stapleUpserts = changedSnapshotRows(stapleRows, previousStapleRows)
   if (stapleUpserts.length) {
     const { error } = await supabase.from('grocery_staples').upsert(stapleUpserts, { onConflict: 'household_id,id' })
     if (error) throw error
@@ -536,16 +537,25 @@ export async function saveKitchenSnapshot(
   collections: KitchenCollection[] = ['inventory', 'grocery', 'staples', 'recipes', 'mealPlan', 'mealPlanTemplates'],
   previous?: CollaborativeKitchenSnapshot | null,
   forcedCollections: KitchenCollection[] = [],
+  onSaved?: (collections: KitchenCollection[]) => void,
 ) {
   const selected = new Set(collections)
   const forced = new Set(forcedCollections)
-  const operations: Array<readonly [string, Promise<void>]> = [
-    ...(selected.has('inventory') ? [['inventory', saveInventorySnapshot(householdId, snapshot.inventory, previous?.inventory, forced.has('inventory'))] as const] : []),
-    ...(selected.has('grocery') ? [['grocery list', saveGrocerySnapshot(householdId, snapshot.grocery, previous?.grocery, forced.has('grocery'))] as const] : []),
-    ...(selected.has('staples') ? [['staples', saveStaplesSnapshot(householdId, snapshot.stapleGroups, snapshot.staples, previous?.stapleGroups, previous?.staples, forced.has('staples'))] as const] : []),
-    ['recipes and plans',saveMealWorkspace(householdId,snapshot,previous,selected,forced)],
-  ]
+  const operations: [string, Promise<void>, KitchenCollection[]][] = []
+  if (selected.has('inventory')) operations.push([
+    'inventory', saveInventorySnapshot(householdId, snapshot.inventory, previous?.inventory), ['inventory'],
+  ])
+  if (selected.has('grocery')) operations.push([
+    'grocery list', saveGrocerySnapshot(householdId, snapshot.grocery, previous?.grocery), ['grocery'],
+  ])
+  if (selected.has('staples')) operations.push([
+    'staples', saveStaplesSnapshot(householdId, snapshot.stapleGroups, snapshot.staples,
+      previous?.stapleGroups, previous?.staples), ['staples'],
+  ])
+  operations.push(['recipes and plans', saveMealWorkspace(householdId, snapshot, previous, selected, forced),
+    collections.filter(key => key === 'recipes' || key === 'mealPlan' || key === 'mealPlanTemplates')])
   const results = await Promise.allSettled(operations.map(([, operation]) => operation))
+  onSaved?.(results.flatMap((result, index) => result.status === 'fulfilled' ? operations[index][2] : []))
   const failures = results.flatMap((result, index) => result.status === 'rejected'
     ? [`${operations[index][0]}: ${cloudErrorMessage(result.reason)}`]
     : [])

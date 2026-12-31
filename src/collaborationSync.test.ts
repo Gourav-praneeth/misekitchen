@@ -1,3 +1,4 @@
+import { transferMealGroup } from "./mealPlanner"
 import { describe, expect, it } from 'vitest'
 import { acceptKitchenCollections, acceptKitchenSnapshot, acknowledgeForcedCollections, changedKitchenCollections, changedSnapshotRows, forceKitchenCollections, kitchenFingerprints, pendingForcedCollections, rebasePendingKitchen, removedSnapshotRowIds, retainExistingGroceryItemIds, unseenGroceryItemIds, type CollaborativeKitchenSnapshot } from './collaborationSync'
 
@@ -63,10 +64,10 @@ describe('household collection synchronization', () => {
     expect(removedSnapshotRowIds(local, baseline)).toEqual(['milk'])
   })
 
-  it('forces unchanged restored rows to upsert after an older deletion', () => {
+  it('restores rows against the baseline after an older deletion', () => {
     const rows = [{ id: 'legacy-row', name: 'Legacy row' }]
     expect(changedSnapshotRows(rows, rows)).toEqual([])
-    expect(changedSnapshotRows(rows, rows, true)).toEqual(rows)
+    expect(changedSnapshotRows(rows, [])).toEqual(rows)
   })
 
   it('advances only successfully saved collections in the baseline snapshot', () => {
@@ -88,10 +89,10 @@ describe('household collection synchronization', () => {
     const baseline = [{ id: 'legacy-milk', name: 'Milk' }]
     const remoteAfterDeletion = [{ id: 'remote-eggs', name: 'Eggs' }]
     const restoredLocal = [...baseline]
-    const forcedUpserts = changedSnapshotRows(restoredLocal, baseline, true)
+    const restoredRows = changedSnapshotRows(restoredLocal, [])
     const reconciled = [
-      ...remoteAfterDeletion.filter((row) => !forcedUpserts.some((upsert) => upsert.id === row.id)),
-      ...forcedUpserts,
+      ...remoteAfterDeletion.filter((row) => !restoredRows.some((upsert) => upsert.id === row.id)),
+      ...restoredRows,
     ]
 
     expect(reconciled.map((row) => row.id).sort()).toEqual(['legacy-milk', 'remote-eggs'])
@@ -202,4 +203,29 @@ it('protects a concurrently filled slot while recovering unrelated offline meals
   const merged = rebasePendingKitchen({...empty,mealPlan:[remote]}, {...empty,mealPlan:[a,b]}, empty)
   expect(merged.mealPlan).toEqual(expect.arrayContaining([remote,b]))
   expect(merged.mealPlan).toHaveLength(2)
+})
+
+it('keeps both sides of an offline move together when the destination was filled remotely', () => {
+  const source = { id: 'a', occurrence: 'meal', mealSlot: 'lunch' as const, date: '2026-12-25', servings: 2, recipeId: 'rice' }
+  const target = {...source, id: 'b', date: '2026-12-26'}
+  const remote = {...target, occurrence: 'other', recipeId: 'beans'}
+  const cloud = {...empty, mealPlan: [source, remote]}
+  const result = rebasePendingKitchen(cloud, {...empty, mealPlan: [target]}, {...empty, mealPlan: [source]})
+  expect(result.mealPlan).toEqual(cloud.mealPlan)
+})
+
+it('does not duplicate a meal moved to different destinations on two devices', () => {
+  const source = {id: 'a', occurrence: 'same', mealSlot: 'lunch' as const, date: '2026-12-25', servings: 2, recipeId: 'rice'}
+  const cloud = {...empty, mealPlan: [{...source, id: 'b', date: '2026-12-26'}]}
+  const pending = {...empty, mealPlan: [{...source, id: 'c', date: '2026-12-27'}]}
+  expect(rebasePendingKitchen(cloud, pending, {...empty, mealPlan: [source]}).mealPlan).toEqual(cloud.mealPlan)
+})
+
+it('keeps an offline group move together if a member changes one source dish', () => {
+  const rice = {id:'rice', occurrence:'a', mealSlot:'lunch' as const, date:'2026-12-25', servings:2, recipeId:'rice'}
+  const salad = {...rice,id:'salad',occurrence:'b',recipeId:'salad'}
+  const dishes = [rice,salad]
+  const cloud = {...empty, mealPlan:[rice,{...salad, servings:4}]}
+  const pending = {...empty, mealPlan:transferMealGroup(dishes, dishes, '2026-12-26', 'lunch', true)}
+  expect(rebasePendingKitchen(cloud, pending, {...empty,mealPlan:dishes}).mealPlan).toEqual(cloud.mealPlan)
 })

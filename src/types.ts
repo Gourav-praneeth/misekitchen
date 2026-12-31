@@ -126,6 +126,9 @@ export type GroceryStaple = RecipeIngredient & {
 export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 
 export type MealPlanEntry = {
+  // Local queue metadata linking a whole meal until the shared save completes.
+  transferGroup?: string
+  leftover?: boolean
   occurrence?: string
   status?: 'pending' | 'cooking' | 'cooked' | 'skipped'
   completion?: CookingHistoryEntry
@@ -137,6 +140,8 @@ export type MealPlanEntry = {
 }
 
 export type MealPlanTemplateEntry = {
+  scope?: 'meal'
+  leftover?: boolean
   dayOffset: number
   recipeId: string
   servings: number

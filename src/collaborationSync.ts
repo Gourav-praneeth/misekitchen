@@ -52,6 +52,18 @@ function mergePendingRows<T extends { id?: string; name?: string; unit?: string 
   })
 }
 
+// A template contains the entire meal or week. Never apply a stale edit
+// or deletion over another member's newer version.
+export function templateConflicts(latest: MealPlanTemplate[], pending: MealPlanTemplate[], cached?: MealPlanTemplate[]) {
+  const versions = (rows: MealPlanTemplate[]) =>
+    new Map(rows.map(row => [row.id, JSON.stringify([row.name, row.entries])]))
+  const cloud = versions(latest)
+  const local = versions(pending)
+  const base = versions(cached ?? [])
+  return new Set([...new Set([...base.keys(), ...local.keys()])].filter(id =>
+    local.get(id) !== base.get(id) && cloud.get(id) !== base.get(id) && local.get(id) !== cloud.get(id)))
+}
+
 /** Rebase unsaved local changes onto a newer household snapshot. */
 export function rebasePendingKitchen(
   latest: CollaborativeKitchenSnapshot,
@@ -59,6 +71,8 @@ export function rebasePendingKitchen(
   cached?: CollaborativeKitchenSnapshot | null,
 ): CollaborativeKitchenSnapshot {
   const conflicts = mealConflicts(latest.mealPlan,pending.mealPlan,cached?.mealPlan)
+  const staleTemplates = templateConflicts(latest.mealPlanTemplates, pending.mealPlanTemplates, cached?.mealPlanTemplates)
+  const templates = mergePendingRows(latest.mealPlanTemplates, pending.mealPlanTemplates, cached?.mealPlanTemplates)
   const merged = mergePendingRows(latest.mealPlan,pending.mealPlan,cached?.mealPlan)
   return {
     inventory: mergePendingRows(latest.inventory, pending.inventory, cached?.inventory),
@@ -67,7 +81,10 @@ export function rebasePendingKitchen(
     staples: mergePendingRows(latest.staples, pending.staples, cached?.staples),
     recipes: mergePendingRows(latest.recipes, pending.recipes, cached?.recipes),
     mealPlan: [...merged.filter(e=>!conflicts.has(e.id)),...latest.mealPlan.filter(e=>conflicts.has(e.id))],
-    mealPlanTemplates: mergePendingRows(latest.mealPlanTemplates, pending.mealPlanTemplates, cached?.mealPlanTemplates),
+    mealPlanTemplates: [
+      ...templates.filter(t => !staleTemplates.has(t.id)),
+      ...latest.mealPlanTemplates.filter(t => staleTemplates.has(t.id)),
+    ],
   }
 }
 
@@ -81,7 +98,7 @@ export function kitchenFingerprints(snapshot: CollaborativeKitchenSnapshot): Kit
     // Emoji, purchase-review details, and creation metadata are presentation or
     // server-owned fields; only fingerprint columns written by saveGrocerySnapshot.
     grocery: JSON.stringify(stableRows(snapshot.grocery.map((item) => ({
-      id: item.id, name: item.name, amount: item.amount, unit: item.unit, checked: item.checked,
+      id: item.id, name: item.name, amount: item.amount, unit: item.unit, checked: item.checked, category: item.category,
     })))),
     staples: JSON.stringify({ groups: stableRows(snapshot.stapleGroups), items: stableRows(snapshot.staples) }),
     recipes: JSON.stringify(stableRows(snapshot.recipes)),
@@ -114,8 +131,8 @@ export function acceptKitchenSnapshot(baseline: CollaborativeKitchenSnapshot | n
   }
 }
 
-export function changedSnapshotRows<T extends { id: string }>(current: T[], previous?: T[], force = false) {
-  if (!previous || force) return current
+export function changedSnapshotRows<T extends { id: string }>(current: T[], previous?: T[]) {
+  if (!previous) return current
   const baseline = new Map(previous.map((row) => [row.id, JSON.stringify(row)]))
   return current.filter((row) => baseline.get(row.id) !== JSON.stringify(row))
 }
@@ -163,16 +180,41 @@ export function mealConflicts(latest: MealPlanEntry[], pending: MealPlanEntry[],
     new Map(
       entries.map((e) => [
         e.id,
-        JSON.stringify([e.recipeId, e.servings, e.occurrence, e.status || 'pending', e.completion?.cookedAt]),
+        JSON.stringify([e.recipeId, e.servings, !!e.leftover, e.occurrence, e.status || 'pending', e.completion?.cookedAt]),
       ]),
     )
   const cloud = versions(latest),
     local = versions(pending),
     base = versions(cached || [])
-  return new Set(
+  const conflicts = new Set(
     [...new Set([...cloud.keys(), ...local.keys(), ...base.keys()])].filter((id) => {
       if (!cached && (!local.has(id) || !cloud.has(id))) return false
       return cloud.get(id) !== base.get(id) && local.get(id) !== base.get(id) && cloud.get(id) !== local.get(id)
     }),
   )
+  // A move must survive reconciliation as a pair, including chained moves.
+  const origins = new Map(cached?.map(e => [e.occurrence || 'legacy:' + e.id, e.id]))
+  const moves = pending.flatMap(e => {
+    const from = e.occurrence && origins.get(e.occurrence)
+    if (!from || from === e.id) return []
+    // A concurrent deletion or a move elsewhere can look like the same deletion locally.
+    if (!cloud.has(from) && cloud.get(e.id) !== local.get(e.id)) conflicts.add(from)
+    return [[from, e.id]]
+  })
+  // A conflict on any moved dish must also preserve its siblings at the source.
+  const groups = new Map<string, string>()
+  for (const e of pending) {
+    if (!e.transferGroup) continue
+    const sibling = groups.get(e.transferGroup)
+    if (sibling) moves.push([sibling, e.id])
+    else groups.set(e.transferGroup, e.id)
+  }
+  let size
+  do {
+    size = conflicts.size
+    for (const [from, to] of moves) {
+      if (conflicts.has(from) || conflicts.has(to)) conflicts.add(from).add(to)
+    }
+  } while (size !== conflicts.size)
+  return conflicts
 }
