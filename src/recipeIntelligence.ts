@@ -82,7 +82,8 @@ export function matchRecipes(recipeList: Recipe[], inventory: InventoryItem[], p
     else if (missing.length === 0) recommendationReasons.push('Ready with what you have')
     else if (missing.length <= 2) recommendationReasons.push(`Only ${missing.length} grocery item${missing.length === 1 ? '' : 's'} needed`)
     else recommendationReasons.push(`${available}% of ingredients ready`)
-    if (recipe.ingredients.length && recipe.time && recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
+    if (recipe.mealPrep?.overnight) recommendationReasons.push('Chill overnight')
+    else if (recipe.ingredients.length && recipe.time && recipe.time <= 20) recommendationReasons.push(`Ready in ${recipe.time} minutes`)
     if (recentlyCookedDays !== null && recentlyCookedDays <= 14) recommendationReasons.push(`Cooked ${recentlyCookedDays === 0 ? 'today' : `${recentlyCookedDays} day${recentlyCookedDays === 1 ? '' : 's'} ago`}`)
     return { ...recipe, missing, available, urgent, score, preferenceWarnings: warnings, recommendationReasons, planned, recentlyCookedDays }
   }).sort((a, b) => b.score - a.score || a.time - b.time)

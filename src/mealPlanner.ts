@@ -41,6 +41,16 @@ export const mealSlots: Array<{ value: MealSlot; label: string; emoji: string }>
   { value: 'snack', label: 'Snack', emoji: '🍎' },
 ]
 
+// Keep the intended meal, even when a busy week pushes it into the next one.
+export function openRecommendationSlot(entries: MealPlanEntry[], recipe: Recipe, today: string) {
+  const mealSlot = recipe.mealPrep?.slot ?? 'dinner'
+  const taken = new Set(entries.filter(e => e.mealSlot === mealSlot).map(e => e.date))
+  const day = new Date(today + 'T12:00:00')
+  if (recipe.mealPrep?.overnight) day.setDate(day.getDate() + 1)
+  while (taken.has(localDateKey(day))) day.setDate(day.getDate() + 1)
+  return { date: localDateKey(day), mealSlot }
+}
+
 export function mealPlanEntryId(date: string, mealSlot: MealSlot) {
   return `${mealSlot}-${date}`
 }

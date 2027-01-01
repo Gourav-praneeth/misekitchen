@@ -36,7 +36,8 @@ import { inviteCodeIsValid, normalizeInviteCode } from './household'
 import { legacyFoodMappings, normalizeLegacyGrocery, normalizeLegacyInventory, resolveGroceryPresentation, resolveInventoryPresentation } from './legacyCompatibility'
 import { groceryCategory, groceryEmoji, groceryItemsFromText, inventoryItemFromGrocery, mergeGroceryItems, mergeInventoryItems, purchasedGroceryAmount } from './inventoryIntelligence'
 import { dietPreferences, emptyFoodPreferences, foodIntolerances, foodPreferenceSummary } from './foodPreferences'
-import { isMealTemplate, templateFromMeal, dishesFromTemplate, scalableDish, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, canMoveMeal, sameMealGroup, transferMealGroup, transferMeal, weekOverview, mealTiming, addWeeks, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, dishId, mealCount, mealPlanTemplateFromWeek, mealSlots, repeatMealPlanWeek, weekRepeatSummary, startOfWeek, weekDates } from './mealPlanner'
+import { MealPrep, PrepNotes } from './MealPrep'
+import { openRecommendationSlot, isMealTemplate, templateFromMeal, dishesFromTemplate, scalableDish, mealServingChanges, undoMealServings, removeMealGroup, restoreMealGroup, canMoveMeal, sameMealGroup, transferMealGroup, transferMeal, weekOverview, mealTiming, addWeeks, applyMealPlanTemplate, copyMealPlanDay, groceryForMealPlan, localDateKey, dishId, mealCount, mealPlanTemplateFromWeek, mealSlots, repeatMealPlanWeek, weekRepeatSummary, startOfWeek, weekDates } from './mealPlanner'
 import { defaultMealReminderPreferences, mealReminderLabel, mealRemindersForToday, normalizeMealReminderPreferences, type MealReminder, type MealReminderPreferences } from './mealReminders'
 import { formatAmount } from './measurements'
 import { collapseInventoryPresence, hasIngredient, removeIngredients } from './inventoryPresence'
@@ -1287,7 +1288,7 @@ function App() {
         <div className="page">
           {view === 'home' && <Home displayName={greetingName} inventory={inventory} storageAreas={storageAreas} onEdit={setEditingItem} onAdd={() => setAddOpen(true)} urgentItems={urgentItems} recipes={recipeMatches} guidance={recipeGuidance} mealReminders={todayMealReminders} readyCount={readyCount} groceryCount={grocery.filter((item) => !item.checked).length} setView={setView} openKitchen={openKitchen} setSelectedRecipe={setSelectedRecipe} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'recommendation')} />}
           {view === 'kitchen' && <Kitchen inventory={inventory} storageAreas={storageAreas} entry={entry} key={entry.key} syncState={session ? syncState : 'saved'} isOnline={isOnline} onRetry={retrySync} onAdd={() => setAddOpen(true)} onEdit={setEditingItem} onRestock={restockIngredient} onDelete={(item) => { setInventory((current) => current.filter((entry) => entry.id !== item.id)); offerUndo(`${item.name} deleted`, () => setInventory((current) => current.some((entry) => entry.id === item.id) ? current : [...current, item]), `${item.name} restored`, ['inventory']) }} />}
-          {view === 'recipes' && <Recipes onImport={()=>showImport({scope})} key={JSON.stringify([userId,householdId])} user={demoMode?undefined:userId} kitchen={householdId} recipes={recipeMatches} guidance={recipeGuidance} cookingHistory={cookingHistory} inventory={inventory} preferences={foodPreferences} accessToken={session?.access_token || ''} savedExternalIds={customRecipes.flatMap((recipe) => recipe.externalId ? [recipe.externalId] : [])} setSelectedRecipe={setSelectedRecipe} onRemoveHistory={removeCookingHistory} onAdd={(seed) => setRecipeEditor({ owner: recipeDraftOwner,seed })} onSaveDiscovered={saveDiscoveredRecipe} onAddToGrocery={(items) => reviewGrocery(items, 'Discover')} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onOpenKitchen={() => openKitchen()} />}
+          {view === 'recipes' && <Recipes onImport={()=>showImport({scope})} key={JSON.stringify([userId,householdId])} user={demoMode?undefined:userId} kitchen={householdId} recipes={recipeMatches} guidance={recipeGuidance} cookingHistory={cookingHistory} inventory={inventory} preferences={foodPreferences} accessToken={session?.access_token || ''} savedExternalIds={customRecipes.flatMap((recipe) => recipe.externalId ? [recipe.externalId] : [])} setSelectedRecipe={setSelectedRecipe} onRemoveHistory={removeCookingHistory} onAdd={(seed) => setRecipeEditor({ owner: recipeDraftOwner,seed })} onSaveDiscovered={saveDiscoveredRecipe} onAddToGrocery={(items, source) => reviewGrocery(items, source || 'Discover')} onRecipeAction={cookRecipe} onPlanRecipe={setPlanningRecipe} onOpenKitchen={() => openKitchen()} />}
           {view === 'planner' && <MealPlanner recipes={plannerRecipes}
             addTemplateRecipes={added => setCustomRecipes(current => [...added, ...current])} convert={openConversion} track={track}
             restock={(recipe,entry)=>setRestocking({recipe,scale:scaleFor(recipe,entry.servings)})}
@@ -1435,7 +1436,7 @@ function RecipeCard({ favorite, recipe, featured, onClick, onPrimary, onPlan }: 
   return <article className={featured ? 'recipe-card featured' : 'recipe-card'} style={{ '--accent': recipe.accent } as React.CSSProperties}>
     <button className="recipe-card-main" onClick={onClick} aria-label={`Open ${recipe.name}`}>
       <div className="recipe-art"><Dish recipe={recipe}/>{recipe.source === 'user' && <b>My recipe</b>}{recipe.source === 'spoonacular' && <b>Saved</b>}{recipe.preferenceWarnings.length > 0 && <i><TriangleAlert size={12} /> Check preferences</i>}{recipe.urgent > 0 && <em><Leaf size={13} /> Uses {recipe.urgent} use-soon</em>}</div>
-      <div className="recipe-info"><div className="match-line"><span className={recipe.missing.length ? 'match almost' : 'match'}>{!recipe.ingredients.length?'Missing ingredients':recipe.missing.length ? `${recipe.available}% match` : 'Ready now'}</span><small><Clock3 size={13} /> {recipe.time?recipe.time+' min':'Time unknown'}</small></div><h3>{recipe.name}</h3><p>{recipe.description}</p><div className="recommendation-reasons" aria-label={`Why ${recipe.name} is recommended`}>{recipe.recommendationReasons.slice(0, 3).map((reason) => <span key={reason}>{reason}</span>)}</div><div className="recipe-footer"><span>{recipe.details?recipe.details.cuisine:recipe.protein+'g protein'}</span><strong>View recipe <ArrowRight size={14} /></strong></div></div>
+      <div className="recipe-info"><div className="match-line"><span className={recipe.missing.length ? 'match almost' : 'match'}>{!recipe.ingredients.length?'Missing ingredients':recipe.missing.length ? `${recipe.available}% match` : recipe.mealPrep?.overnight ? 'Ready to prep' : 'Ready now'}</span><small><Clock3 size={13} /> {recipe.time?recipe.time+' min':'Time unknown'}</small></div><h3>{recipe.name}</h3><p>{recipe.description}</p><div className="recommendation-reasons" aria-label={`Why ${recipe.name} is recommended`}>{recipe.recommendationReasons.slice(0, 3).map((reason) => <span key={reason}>{reason}</span>)}</div><div className="recipe-footer"><span>{recipe.details?recipe.details.cuisine:recipe.protein?recipe.protein+'g protein':recipe.servings === 1 ? '1 serving' : recipe.servings ? recipe.servings+' servings' : 'As written'}</span><strong>View recipe <ArrowRight size={14} /></strong></div></div>
     </button>
     <div className="recipe-quick-actions">{favorite}<button aria-label={(recipe.missing.length?"Add missing ingredients for ":"Cook now ")+recipe.name} onClick={onPrimary}>{recipe.missing.length ? <><ShoppingBasket /> Add {recipe.missing.length} missing</> : <><CookingPot /> Cook now</>}</button><button aria-label={"Plan "+recipe.name} onClick={onPlan}><CalendarDays /> Plan</button></div>
   </article>
@@ -1700,8 +1701,11 @@ function RecommendationPlanner({
   const canMove = source && (!source.status || source.status === 'pending')
   const [move, setMove] = useState(!!canMove)
   const [leftover, setLeftover] = useState(!!source?.leftover)
-  const [date, setDate] = useState(initial?.date || today)
-  const [mealSlot, setMealSlot] = useState<MealSlot>(initial?.mealSlot || 'dinner')
+  const [suggestion] = useState(() => initial ?? (source
+    ? { date: today, mealSlot: 'dinner' as const }
+    : openRecommendationSlot(entries, recipe, today)))
+  const [date, setDate] = useState(suggestion.date)
+  const [mealSlot, setMealSlot] = useState<MealSlot>(suggestion.mealSlot)
   const occupied = initial?.date === date && initial.mealSlot === mealSlot ? initial.replace : undefined
   const alongside = entries.filter(e => e.date === date && e.mealSlot === mealSlot && e !== occupied && e !== source)
     .map(e => recipes.find(r => r.id === e.recipeId)?.name || 'Unavailable dish')
@@ -1784,9 +1788,9 @@ function RecommendationPlanner({
           </>}
           {stale && <p className="plan-alert">This meal changed. Close and reopen it to continue.</p>}
           {!!alongside.length && <p>Serving with {alongside.join(', ')} for {mealSlot}.</p>}
-          {(occupied || sameSlot) && (
+          {(occupied || sameSlot || alongside.length > 0) && (
             <p>
-              {sameSlot ? 'Choose a different meal.' : 'This replaces ' + existing + '.'}{' '}
+              {sameSlot ? 'Choose a different meal.' : occupied ? 'This replaces ' + existing + '.' : ''}{' '}
               <button className="dish-link" type="button" onClick={another}>
                 Choose another slot
               </button>
@@ -1908,7 +1912,7 @@ function Recipes({
   onRemoveHistory: (entry: CookingHistoryEntry) => void
   onAdd: (seed?: string) => void
   onSaveDiscovered: (preview: DiscoverRecipe, details: DiscoverRecipeDetails) => void
-  onAddToGrocery: (items: GroceryItem[]) => void
+  onAddToGrocery: (items: GroceryItem[], source?: GroceryAddSource) => void
   onRecipeAction: (recipe: RecipeMatch) => void
   onPlanRecipe: (recipe: RecipeMatch) => void
   onOpenKitchen: () => void
@@ -1917,9 +1921,9 @@ function Recipes({
   const favorites = useFavorites(user, kitchen)
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
-  const [filter, setFilter] = useState<'dashboard' | 'favorites' | 'discover' | 'history'>('dashboard')
+  const [filter, setFilter] = useState<'dashboard' | 'prep' | 'favorites' | 'discover' | 'history'>('dashboard')
   const [category, setCategory] = useState('')
-  const browsing = filter === 'dashboard' || filter === 'favorites'
+  const browsing = filter === 'prep' || filter === 'dashboard' || filter === 'favorites'
   const dashboard = filter === 'dashboard' && !needle && !category
   const seen = new Set<string>()
   const shelves = [
@@ -1929,10 +1933,12 @@ function Recipes({
     { title: 'Suggested for you', items: recipes },
   ].map((s) => ({ ...s, items: s.items.filter((r) => !seen.has(r.id) && seen.add(r.id)) }))
   const matchingRecipes = recipes
+    .filter(r => filter !== 'prep' || (r.source === 'mise' && r.mealPrep))
     .filter((r) => r.name.toLowerCase().includes(needle))
     .filter((r) => filter !== 'favorites' || favorites.ids.includes(r.id))
+  const sortMinutes = (r: RecipeMatch) => filter === 'prep' ? r.mealPrep?.minutes ?? r.time : r.time
   const sorted = matchingRecipes.filter(r => matchesCategory(r, category)).sort((a, b) =>
-    sort === 'time' ? a.time - b.time : sort === 'urgent' ? b.urgent - a.urgent : b.score - a.score,
+    sort === 'time' ? sortMinutes(a) - sortMinutes(b) || a.time - b.time : sort === 'urgent' ? b.urgent - a.urgent : b.score - a.score,
   )
   return (
     <section className="inner-page recipes-page">
@@ -1948,7 +1954,7 @@ function Recipes({
         </button></div>
       </div>
       <div className="recipe-views" role="group" aria-label="Recipe views">
-        {([['dashboard', 'Library'], ['favorites', 'Favorites'], ['discover', 'Discover'], ['history', 'History']] as const)
+        {([['dashboard', 'Library'], ['prep', 'Meal prep'], ['favorites', 'Favorites'], ['discover', 'Discover'], ['history', 'History']] as const)
           .map(([value, label]) => (
             <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
               {label}
@@ -1966,7 +1972,7 @@ function Recipes({
           {!dashboard && sorted.length > 1 && (
             <Dropdown aria-label="Sort recipes" value={sort} onValueChange={choice => setSort(choice as typeof sort)}>
               <option value="match">Best match</option>
-              <option value="time">Quickest</option>
+              <option value="time">{filter === 'prep' ? 'Shortest prep' : 'Quickest'}</option>
               <option value="urgent">Uses food soon</option>
             </Dropdown>
           )}
@@ -1987,6 +1993,12 @@ function Recipes({
           </div>
           {guidance && <RecommendationNudge guidance={guidance} onAddToGrocery={onAddToGrocery}
             onOpenKitchen={onOpenKitchen} onAddRecipe={() => onAdd()} />}
+        </>
+      ) : filter === 'prep' ? (
+        <>
+          <MealPrep recipes={sorted} open={setSelectedRecipe} plan={onPlanRecipe} review={items => onAddToGrocery(items, 'recommendation')} />
+          {!sorted.length && <Empty copy={needle || category ? 'Try another search or category.' : 'Browse the library for other recipes.'} title={needle || category ? 'No meal prep recipes match' : 'No meal prep recipes in your library'}
+            action={needle || category ? <button className="secondary-button" onClick={() => { setQuery(''); setCategory('') }}>Clear filters</button> : undefined} />}
         </>
       ) : filter === 'discover' ? (
         <DiscoverRecipes
@@ -2758,7 +2770,7 @@ function MealPicker({
               <p>
                 <strong>{r.name}</strong>
                 <small>
-                  {r.time?r.time+' min · ':''}{!r.ingredients.length?'Ingredients not added':r.missing.length ? r.missing.length + ' missing' : 'Ready now'}
+                  {r.time?r.time+' min · ':''}{!r.ingredients.length?'Ingredients not added':r.missing.length ? r.missing.length + ' missing' : r.mealPrep?.overnight ? 'Ready to prep' : 'Ready now'}
                 </small>
               </p>
               <ArrowRight />
@@ -4483,7 +4495,7 @@ function RecipeSheet({ recipe, inventory, onClose, onAction, onEdit, onDelete }:
   })
   const missingCount = ingredientStatus.filter((ingredient) => ingredient.missing).length
   const match = recipe.available
-  return <Modal label="Recipe details" onDismiss={onClose}><section className="recipe-sheet"><button className="sheet-close" onClick={onClose} aria-label="Close recipe"><X /></button><div className="sheet-art" style={{ '--accent': recipe.accent } as React.CSSProperties}><Dish recipe={recipe}/><em>{!ingredientStatus.length?'Ingredients not added':missingCount ? `${match}% match` : 'Everything available'}</em></div><div className="sheet-body"><div className="recipe-owner-actions"><span>{recipe.source === 'mise' ? 'Mise recipe' : recipe.source === 'spoonacular' ? 'Saved recipe' : 'My recipe'}</span>{recipe.source === 'user' && <button onClick={onEdit}><Pencil /> Edit</button>}<button className="delete" onClick={onDelete}><Trash2 /> Remove</button></div><span className="eyebrow">Your kitchen match</span><h2>{recipe.name}</h2><p>{recipe.description}</p><div className="sheet-recommendation"><Sparkles /><div><strong>Why Mise recommends this</strong><span>{recipe.recommendationReasons.slice(0, 3).join(' · ')}</span></div></div>{recipe.preferenceWarnings.length > 0 && <div className="preference-warning"><TriangleAlert /><div><strong>Check against your preferences</strong><span>{recipe.preferenceWarnings.join(' · ')}</span></div></div>}<div className="sheet-stats"><span><Clock3 /> {recipe.time?recipe.time+' min':'Time unknown'}</span><span>{!recipe.details&&<Sparkles />} {recipe.details?recipe.details.cuisine:recipe.protein+'g protein'}</span></div>{recipe.details&&<div className="link-metadata">{(['yield','prep','cook','total','tags','nutrition','basis'] as const).map(k=>recipe.details?.[k]?<p key={k}><strong>{fields[k]}</strong> {recipe.details[k]}{['prep','cook','total'].includes(k)&&/^\d+$/.test(recipe.details[k])?' min':''}</p>:null)}{!recipe.instructions?.length&&<p>Instructions not added</p>}</div>}{!recipe.servings?<button className="secondary-button" onClick={onEdit}>As written · Add original servings to scale</button>:<div className="serving-control"><div><strong>Servings</strong><small>Ingredients update automatically</small></div><div><button aria-label="Decrease servings" disabled={servings <= 1} onClick={() => setServings((value) => Math.max(1, value - 1))}><Minus /></button><strong>{servings}</strong><button aria-label="Increase servings" disabled={servings >= 10000} onClick={() => setServings((value) => Math.min(10000, value + 1))}><Plus /></button></div></div>}<h3>From your kitchen</h3><div className="ingredient-list">{ingredientStatus.map((ingredient,index) => <div className={ingredient.missing ? 'missing' : ''} key={index}><span>{ingredient.missing ? <Plus /> : <Check />}</span><strong>{ingredient.group&&ingredient.group!==ingredientStatus[index-1]?.group&&<>{ingredient.group}<br/></>}{ingredient.label}</strong><small>{ingredient.quantity}</small></div>)}</div>{recipe.urgent > 0 && <div className="rescue-note"><Leaf /> This meal uses {recipe.urgent} ingredient{recipe.urgent === 1 ? '' : 's'} that should be enjoyed soon.</div>}{Boolean(recipe.instructions?.length) && <div className="recipe-steps"><h3>Method</h3><ol>{recipe.instructions!.map((step, index) => <li key={`${step}-${index}`}>{step}</li>)}</ol></div>}{recipe.details?.creator&&<p>Video by {recipe.details.creator}</p>}{recipe.details?.videoUrl&&/^https:\/\/(www\.)?(youtube\.com|instagram\.com)\//.test(recipe.details.videoUrl)&&<a className="source-recipe-link" href={recipe.details.videoUrl} target="_blank" rel="noreferrer">Watch original video <ExternalLink /></a>}{recipe.sourceUrl && <a className="source-recipe-link" href={recipe.sourceUrl} target="_blank" rel="noreferrer">View original recipe <ExternalLink /></a>}<button className="submit-button" onClick={() => onAction(scale)}>{missingCount ? `Add ${missingCount} missing item${missingCount === 1 ? '' : 's'} to grocery list` : servings?`Cook ${servings} servings & update my kitchen`:'Cook as written'} <ArrowRight /></button></div></section></Modal>
+  return <Modal label="Recipe details" onDismiss={onClose}><section className="recipe-sheet"><button className="sheet-close" onClick={onClose} aria-label="Close recipe"><X /></button><div className="sheet-art" style={{ '--accent': recipe.accent } as React.CSSProperties}><Dish recipe={recipe}/><em>{!ingredientStatus.length?'Ingredients not added':missingCount ? `${match}% match` : 'Everything available'}</em></div><div className="sheet-body"><div className="recipe-owner-actions"><span>{recipe.source === 'mise' ? 'Mise recipe' : recipe.source === 'spoonacular' ? 'Saved recipe' : 'My recipe'}</span>{recipe.source === 'user' && <button onClick={onEdit}><Pencil /> Edit</button>}<button className="delete" onClick={onDelete}><Trash2 /> Remove</button></div><span className="eyebrow">Your kitchen match</span><h2>{recipe.name}</h2><p>{recipe.description}</p><PrepNotes recipe={recipe} /><div className="sheet-recommendation"><Sparkles /><div><strong>Why Mise recommends this</strong><span>{recipe.recommendationReasons.slice(0, 3).join(' · ')}</span></div></div>{recipe.preferenceWarnings.length > 0 && <div className="preference-warning"><TriangleAlert /><div><strong>Check against your preferences</strong><span>{recipe.preferenceWarnings.join(' · ')}</span></div></div>}{(!recipe.mealPrep || recipe.protein > 0) && <div className="sheet-stats"><span><Clock3 /> {recipe.time?recipe.time+' min':'Time unknown'}</span><span>{!recipe.details&&<Sparkles />} {recipe.details?recipe.details.cuisine:recipe.protein?recipe.protein+'g protein':recipe.servings === 1 ? '1 serving' : recipe.servings ? recipe.servings+' servings' : 'As written'}</span></div>}{recipe.details&&<div className="link-metadata">{(['yield','prep','cook','total','tags','nutrition','basis'] as const).map(k=>recipe.details?.[k]?<p key={k}><strong>{fields[k]}</strong> {recipe.details[k]}{['prep','cook','total'].includes(k)&&/^\d+$/.test(recipe.details[k])?' min':''}</p>:null)}{!recipe.instructions?.length&&<p>Instructions not added</p>}</div>}{!recipe.servings?<button className="secondary-button" onClick={onEdit}>As written · Add original servings to scale</button>:<div className="serving-control"><div><strong>Servings</strong><small>Ingredients update automatically</small></div><div><button aria-label="Decrease servings" disabled={servings <= 1} onClick={() => setServings((value) => Math.max(1, value - 1))}><Minus /></button><strong>{servings}</strong><button aria-label="Increase servings" disabled={servings >= 10000} onClick={() => setServings((value) => Math.min(10000, value + 1))}><Plus /></button></div></div>}<h3>From your kitchen</h3><div className="ingredient-list">{ingredientStatus.map((ingredient,index) => <div className={ingredient.missing ? 'missing' : ''} key={index}><span>{ingredient.missing ? <Plus /> : <Check />}</span><strong>{ingredient.group&&ingredient.group!==ingredientStatus[index-1]?.group&&<>{ingredient.group}<br/></>}{ingredient.label}</strong><small>{ingredient.quantity}</small></div>)}</div>{recipe.urgent > 0 && <div className="rescue-note"><Leaf /> This meal uses {recipe.urgent} ingredient{recipe.urgent === 1 ? '' : 's'} that should be enjoyed soon.</div>}{Boolean(recipe.instructions?.length) && <div className="recipe-steps"><h3>Method</h3><ol>{recipe.instructions!.map((step, index) => <li key={`${step}-${index}`}>{step}</li>)}</ol></div>}{recipe.details?.creator&&<p>Video by {recipe.details.creator}</p>}{recipe.details?.videoUrl&&/^https:\/\/(www\.)?(youtube\.com|instagram\.com)\//.test(recipe.details.videoUrl)&&<a className="source-recipe-link" href={recipe.details.videoUrl} target="_blank" rel="noreferrer">Watch original video <ExternalLink /></a>}{recipe.sourceUrl && <a className="source-recipe-link" href={recipe.sourceUrl} target="_blank" rel="noreferrer">View original recipe <ExternalLink /></a>}<button className="submit-button" onClick={() => onAction(scale)}>{missingCount ? `Add ${missingCount} missing item${missingCount === 1 ? '' : 's'} to grocery list` : servings?`Cook ${servings} servings & update my kitchen`:'Cook as written'} <ArrowRight /></button></div></section></Modal>
 }
 
 function KitchenSyncNotice({ state, isOnline, onRetry }: { state: SyncState; isOnline: boolean; onRetry: () => void }) {

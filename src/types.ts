@@ -60,6 +60,12 @@ export type RecipeIngredient = {
 }
 
 export type Recipe = {
+  mealPrep?: {
+    minutes: number
+    slot: MealSlot
+    overnight?: boolean
+    guidance: string
+  }
   details?: import("./importModel").Details
   revision?: string
   lastUsed?: string

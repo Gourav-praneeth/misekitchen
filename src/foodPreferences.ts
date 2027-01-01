@@ -25,7 +25,7 @@ const animalProducts = [...landMeat, ...intoleranceTerms.Seafood, ...intolerance
 
 function hasTerm(ingredient: string, terms: string[]) {
   const normalized = normalizeFoodName(ingredient)
-  return terms.some((term) => normalized === term || normalized.includes(`${term} `) || normalized.includes(` ${term}`))
+  return terms.some((term) => normalized === term || normalized.split(' ').includes(term + 's') || normalized.includes(`${term} `) || normalized.includes(` ${term}`))
 }
 
 export function preferenceWarnings(recipe: Recipe, preferences: FoodPreferences) {

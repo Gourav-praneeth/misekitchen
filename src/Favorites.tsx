@@ -26,7 +26,7 @@ export function RecipeShelf({
             <span>
               {r.name}
               <small>
-                {r.time?r.time+' min · ':''}{!r.ingredients.length?'Ingredients not added':r.missing.length ? r.missing.length + ' missing' : 'Ready now'}
+                {r.time?r.time+' min · ':''}{!r.ingredients.length?'Ingredients not added':r.missing.length ? r.missing.length + ' missing' : r.mealPrep?.overnight ? 'Ready to prep' : 'Ready now'}
               </small>
             </span>
           </button>

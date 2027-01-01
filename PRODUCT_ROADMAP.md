@@ -40,11 +40,10 @@ This file is the source of truth for Mise's implementation order. Add new ideas 
 
 Meal Planner 2.1 is live. Two members verified concurrent edits in Testing Kitchen. Offline edits survived reconnection and reload in both accounts. On a physical iPhone, repeating five weekday breakfasts took one tap compared with 19 for manual entry.
 
-### Next product focus: What I Can Make and Meal Planner
+### What I Can Make and Meal Planner
 
-Once the final shared-kitchen validation is complete, focus the next product cycle here:
-
-- **What I Can Make 2.1 — Next:** add a dedicated healthy-and-easy meal-prep collection; make prep time, servings, storage/reheat guidance, available ingredients, and missing groceries easy to compare; let a recommendation move directly into an open meal-plan slot.
+- **What I Can Make 2.1 — Implemented.** Recipes → Meal prep compares four make-ahead recipes by prep time, servings, storage, reheating, ingredients on hand and missing groceries. Review groceries opens the existing checklist. Plan meal suggests the first unoccupied date for the recipe’s preferred meal, starting tomorrow for overnight oats. Users can still choose a different date or add another dish to a meal.
+- Local Chrome demo checks passed at 320, 390, 820 and 1440 px for comparison, search reset, grocery review, serving changes and occupied slots. Follow up on a physical phone with two signed-in members to verify the new collection in a shared kitchen.
 - **Meal Planner 2.1 — Done** · Shared planning and iPhone comparison verified in section 6.
 - **Nutrition education — Candidate:** show a simple meal composition summary for protein, carbohydrates, and fiber using clearly labeled estimates. Keep this educational rather than prescriptive, avoid scoring food as “good” or “bad,” and do not delay the core planning workflow for it.
 - **Community recipes — Candidate:** let authors opt in to publishing a recipe, moderate submissions before public discovery, show ratings only after enough verified ratings, and use quality/safety/editorial review—not star count alone—before promoting a recipe into the Mise catalog.

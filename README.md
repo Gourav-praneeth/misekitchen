@@ -155,7 +155,6 @@ The current validation priorities are:
 
 1. Complete a physical two-device offline/reconnection test.
 2. Validate barcode scanning on a real iPhone across UPC, EAN, GTIN, damaged, and unknown codes.
-3. Improve the What Can I Make? experience with healthy, easy meal-prep guidance.
-4. Resume Meal Planner 2.1 with faster mobile planning, recommendation-to-slot actions, and explicit leftovers.
+3. Verify What Can I Make? 2.1 on a physical phone after deployment. In Recipes → Meal prep, compare recipes, review missing groceries and plan a meal in a shared kitchen.
 
 Receipt-specific refinement is intentionally parked while the higher-frequency kitchen, grocery, and barcode workflows are validated. See [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) for the complete implementation order and decision history.
