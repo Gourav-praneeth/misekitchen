@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanGroceryReviewItems, groceryReviewStatuses, isValidGroceryReviewItem } from './groceryReview'
+import { sameGroceryVersion, purchasesChanged, cleanGroceryReviewItems, groceryReviewStatuses, isValidGroceryReviewItem } from './groceryReview'
 import type { GroceryItem } from './types'
 
 const item = (name: string, amount = 1, unit = 'item'): GroceryItem => ({ name, amount, unit, checked: false })
@@ -23,5 +23,21 @@ describe('grocery add review', () => {
     expect(cleanGroceryReviewItems([{ ...item('  Milk  ', 2, ' cups '), checked: true }])).toEqual([
       item('Milk', 2, 'cups'),
     ])
+  })
+})
+
+describe('shared shopping changes during review', () => {
+  const milk = { ...item('Milk'), checked: true, id: 'milk' }
+  const lime = { ...item('Lime'), checked: true, id: 'lime' }
+  it('stops stale transfers after another person checks, unchecks or edits a row', () => {
+    expect(purchasesChanged([milk], [milk, lime])).toBe(true)
+    expect(purchasesChanged([milk, lime], [milk])).toBe(true)
+    expect(purchasesChanged([milk], [{ ...milk, amount: 2 }])).toBe(true)
+    expect(purchasesChanged([milk], [{ ...milk, id: 'other' }])).toBe(true)
+  })
+  it('accepts reordering and ignores a server timestamp', () => {
+    expect(purchasesChanged([milk, lime], [lime, { ...milk, createdAt: '2027-01-01' }])).toBe(false)
+    expect([lime, milk].find(row => sameGroceryVersion(milk, row))).toBe(milk)
+    expect(sameGroceryVersion(milk, { ...milk, checked: false })).toBe(false)
   })
 })

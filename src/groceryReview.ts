@@ -26,3 +26,20 @@ export function groceryReviewStatuses(existing: GroceryItem[], drafts: GroceryIt
 export function cleanGroceryReviewItems(items: GroceryItem[]) {
   return items.map((item) => ({ ...item, name: item.name.trim(), unit: item.unit.trim(), checked: false }))
 }
+
+// Ignore display metadata and server-assigned timestamps after a realtime refresh.
+export function sameGroceryVersion(a: GroceryItem, b: GroceryItem) {
+  return (!a.id || !b.id || a.id === b.id) && a.name === b.name && a.unit === b.unit &&
+    a.amount === b.amount && a.checked === b.checked && a.category === b.category
+}
+
+export function purchasesChanged(reviewed: GroceryItem[], current: GroceryItem[]) {
+  const remaining = [...current]
+  if (reviewed.length !== remaining.length) return true
+  for (const item of reviewed) {
+    const index = remaining.findIndex(row => sameGroceryVersion(item, row))
+    if (index < 0) return true
+    remaining.splice(index, 1)
+  }
+  return false
+}
