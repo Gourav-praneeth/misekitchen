@@ -1095,3 +1095,8 @@ h1, h2 { font-family: 'Fraunces', serif; font-weight: 500; }
   .welcome { flex-wrap: wrap; }
   .area-preview { display: none; }
 }
+
+@media (max-width: 600px) {
+  .auth-form input, .recovery-modal input { font-size: 16px; }
+  .auth-form .forgot-button, .recovery-modal button { min-height: 44px; }
+}

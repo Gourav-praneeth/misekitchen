@@ -7,6 +7,19 @@ import { defaultStorageAreas } from './storageAreas'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 
+// Read the error before the auth client consumes the redirect fragment.
+function consumeExpiredLink() {
+  if (typeof window === 'undefined') return false
+  const url = new URL(window.location.href)
+  const hash = new URLSearchParams(url.hash.slice(1))
+  if (![hash, url.searchParams].some(params => params.get('error_code') === 'otp_expired')) return false
+  for (const key of ['error', 'error_code', 'error_description']) url.searchParams.delete(key)
+  if (hash.get('error_code') === 'otp_expired') url.hash = ''
+  window.history.replaceState(window.history.state, '', url)
+  return true
+}
+
+export const expiredAuthLink = consumeExpiredLink()
 export const cloudEnabled = Boolean(supabaseUrl && supabaseKey)
 export const supabase = cloudEnabled ? createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },

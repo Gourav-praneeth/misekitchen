@@ -1,3 +1,4 @@
+import { forgetKitchen, kitchenStorageKey, membershipRevoked } from './kitchenAccess'
 import { demoKey, readDemo, reminderStorageKey } from './sessionStorage'
 import MealTemplateEditor from './MealTemplateEditor'
 import { Dropdown, ActionMenu } from './Dropdown'
@@ -54,7 +55,7 @@ import { saveableDiscoveredRecipe } from './savedRecipe'
 import { loadDiscoverRecipe, searchDiscoverRecipes, type DiscoverRecipe, type DiscoverRecipeDetails } from './spoonacular'
 import { normalizeFoodName, parseSmartEntry, sameFoodAndUnit } from './smartEntry'
 import type { SmartEntryItem } from './smartEntry'
-import { KitchenAccessLost, cloudEnabled, plannerUpgradeMessage, createHouseholdInvite, deleteCookingHistoryEntry, getHouseholdId, joinHousehold, loadActiveHouseholdInvite, loadCloudKitchen, loadFoodPreferences, loadGroceryLastSeen, loadHouseholdActivity, loadHouseholdFoodMappings, loadHouseholdMembers, loadHouseholds, loadRememberedProduct, markGrocerySeen, markHouseholdInitialized, recordUnknownFoodTerm, removeHouseholdMember, renameHousehold, revokeHouseholdInvite, saveCookingHistoryEntry, saveFoodPreferences, saveHouseholdFoodMapping, saveKitchenSnapshot, saveStorageAreas, setActiveHousehold, setMiseRecipeHidden, submitFeedback, supabase, updateHouseholdMemberRole } from './supabase'
+import { KitchenAccessLost, expiredAuthLink, cloudEnabled, plannerUpgradeMessage, createHouseholdInvite, deleteCookingHistoryEntry, getHouseholdId, joinHousehold, loadActiveHouseholdInvite, loadCloudKitchen, loadFoodPreferences, loadGroceryLastSeen, loadHouseholdActivity, loadHouseholdFoodMappings, loadHouseholdMembers, loadHouseholds, loadRememberedProduct, markGrocerySeen, markHouseholdInitialized, recordUnknownFoodTerm, removeHouseholdMember, renameHousehold, revokeHouseholdInvite, saveCookingHistoryEntry, saveFoodPreferences, saveHouseholdFoodMapping, saveKitchenSnapshot, saveStorageAreas, setActiveHousehold, setMiseRecipeHidden, submitFeedback, supabase, updateHouseholdMemberRole } from './supabase'
 import { createLatestSaveQueue, shouldHydrateKitchen, withRetry } from './sync'
 import type { Category, CookingHistoryEntry, FoodGroup, FoodIntolerance, FoodPreferences, FreshnessPolicy, GroceryItem, GroceryStaple, GroceryStapleGroup, HouseholdActivity, HouseholdFoodMapping, HouseholdInvite, HouseholdMember, HouseholdProduct, HouseholdSummary, InventoryItem, MealPlanEntry, MealPlanTemplate, MealSlot, Recipe, StorageArea, StorageCondition } from './types'
 import { CategoryPicker } from './CategoryPicker'
@@ -63,8 +64,8 @@ import { activeStorageAreas, currentStorageAreaId, defaultStorageAreas, foodGrou
 
 type View = 'home' | 'kitchen' | 'recipes' | 'planner' | 'grocery' | 'settings'
 type KitchenFoodGroup = 'All' | FoodGroup
-function reportReadStateError(error: unknown) {
-  if (navigator.onLine) console.warn('Grocery read status could not be saved.', error)
+function reportReadStateError() {
+  if (navigator.onLine) console.warn('Grocery read status could not be saved.')
 }
 
 type SyncState = 'saved' | 'syncing' | 'error' | 'offline' | 'conflict'
@@ -88,10 +89,6 @@ function itemAreaId(item: InventoryItem) {
 }
 const defaultIngredientIcon = '◌'
 const foodIcons = Array.from(new Set([defaultIngredientIcon, ...foodCatalog.map((profile) => profile.emoji)]))
-
-function kitchenStorageKey(kind: 'cache' | 'pending', userId: string) {
-  return `mise-cloud-${kind}-v1-${userId}`
-}
 
 function readStoredKitchen(kind: 'cache' | 'pending', userId: string): StoredKitchen | null {
   try { return JSON.parse(localStorage.getItem(kitchenStorageKey(kind, userId)) || '') || null } catch { return null }
@@ -136,6 +133,7 @@ function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!cloudEnabled)
   const [demoMode, setDemoMode] = useState(false)
+  const [expiredLink, setExpiredLink] = useState(expiredAuthLink)
   const [recoveryUser, setRecoveryUser] = useState<string>()
 
   useEffect(() => {
@@ -143,18 +141,25 @@ function App() {
     // INITIAL_SESSION and subsequent changes come from one ordered subscription.
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') setExpiredLink(false)
       if (next) setDemoMode(false)
-      if (!next || event === 'PASSWORD_RECOVERY') setRecoveryUser(next?.user.id)
+      setRecoveryUser(previous => event === 'PASSWORD_RECOVERY' ? next?.user.id : previous === next?.user.id ? previous : undefined)
       setAuthReady(true)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
   if (cloudEnabled && !authReady) return <div className="app-loading"><span className="brand-mark"><Leaf /></span><strong>Opening your kitchen…</strong></div>
-  if (cloudEnabled && !session && !demoMode) return <AuthScreen onDemo={() => setDemoMode(true)} />
+  if (cloudEnabled && !session && !demoMode) return <AuthScreen expiredLink={expiredLink} onDemo={() => setDemoMode(true)} />
   return <>
     <KitchenSession key={session?.user.id ?? 'local'} session={session} demoMode={demoMode}
       exitDemo={() => setDemoMode(false)} />
+    {session && expiredLink && <Modal label="Email link expired" onDismiss={() => setExpiredLink(false)}>
+      <div className="modal recovery-modal"><h2>Email link expired</h2>
+        <p>This link has expired or was already used. Request a new password reset email in Settings under Account &amp; support.</p>
+        <button className="submit-button" onClick={() => setExpiredLink(false)}>Continue</button>
+      </div>
+    </Modal>}
     {session && recoveryUser === session.user.id && <PasswordRecoveryModal onClose={() => setRecoveryUser(undefined)} />}
   </>
 }
@@ -275,6 +280,19 @@ function KitchenSession({ session, demoMode, exitDemo }: {
   useEffect(() => { groceryRef.current = grocery }, [grocery])
   useEffect(() => { cloudReadyRef.current = cloudReady }, [cloudReady])
 
+  const revokedKitchen = useRef<string | null>(null)
+  const [accessLost, setAccessLost] = useState(false)
+  const closeRevokedKitchen = useCallback((user: string, kitchen: string) => {
+    revokedKitchen.current = kitchen
+    remoteRefreshRequest.current += 1
+    localChangesPending.current = false
+    setAccessLost(true)
+    setCloudReady(false)
+    setSyncState('error')
+    setHouseholdId(null)
+    forgetKitchen(localStorage, user, kitchen)
+  }, [])
+
   const reconcileRemoteKitchen = useCallback(async () => {
     if (!session || !householdId || demoMode || localChangesPending.current) {
       remoteRefreshPending.current = true
@@ -318,18 +336,15 @@ function KitchenSession({ session, demoMode, exitDemo }: {
       writeStoredKitchen('cache', session.user.id, snapshot)
       setSyncState('saved')
     } catch (error) {
-      if (request === remoteRefreshRequest.current && error instanceof KitchenAccessLost) {
-        localStorage.removeItem(kitchenStorageKey('cache', session.user.id))
-        setCloudReady(false)
-        setSyncState('error')
-        setHouseholdId(null)
+      if (request === remoteRefreshRequest.current && error instanceof KitchenAccessLost && !localChangesPending.current) {
+        closeRevokedKitchen(session.user.id, targetHousehold)
         return
       }
       if (request === remoteRefreshRequest.current && !localChangesPending.current && !syncConflict.current) {
         setSyncState(navigator.onLine ? 'error' : 'offline')
       }
     }
-  }, [session, householdId, demoMode])
+  }, [session, householdId, demoMode, closeRevokedKitchen])
 
   const scheduleRemoteRefresh = useCallback(() => {
     if (remoteRefreshTimer.current !== null) window.clearTimeout(remoteRefreshTimer.current)
@@ -366,9 +381,32 @@ function KitchenSession({ session, demoMode, exitDemo }: {
   // A refreshed token for the same user must not unmount open forms or scanners.
   const scope=JSON.stringify([session?.user.id,householdId,demoMode])
   const userId = session?.user.id
+  // A removed member may no longer receive Realtime events. Check even with unsaved edits.
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId || !householdId || !cloudReady || !isOnline) return
+    let active = true
+    let checking = false
+    const check = async () => {
+      if (document.hidden || checking || !navigator.onLine) return
+      checking = true
+      const revoked = await membershipRevoked(householdId, id =>
+        client.rpc('is_household_member', { target_household_id: id }))
+      checking = false
+      if (active && revoked) closeRevokedKitchen(userId, householdId)
+    }
+    const timer = window.setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [userId, householdId, cloudReady, isOnline, closeRevokedKitchen])
+
   const recipeDraftOwner = userId ? scope : undefined
   useEffect(() => {
-    if (!userId || demoMode) return
+    if (!userId || demoMode || accessLost) return
     if (!shouldHydrateKitchen(isOnline, cloudReadyRef.current)) return
     let active = true
     async function hydrate(userId: string) {
@@ -402,6 +440,18 @@ function KitchenSession({ session, demoMode, exitDemo }: {
         }
         setSyncState('syncing')
         const id = await getHouseholdId()
+        if (!active) return
+        const client = supabase
+        if (client) {
+          const previous = new Set([pendingKitchen?.householdId, cachedKitchen?.householdId])
+          for (const kitchen of previous) {
+            if (!kitchen || kitchen === id) continue
+            const revoked = await membershipRevoked(kitchen, target =>
+              client.rpc('is_household_member', { target_household_id: target }))
+            if (!active) return
+            if (revoked) forgetKitchen(localStorage, userId, kitchen)
+          }
+        }
         if (!id) throw new Error('No kitchen was created for this account.')
         const cloud = await loadCloudKitchen(id)
         if (!active) return
@@ -496,7 +546,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     }
     hydrate(userId)
     return () => { active = false }
-  }, [userId, demoMode, isOnline, loadRetryToken])
+  }, [userId, demoMode, isOnline, loadRetryToken, accessLost])
 
   useEffect(() => {
     if (!session) localStorage.setItem(demoKey('mise-inventory-v1', cloudEnabled), JSON.stringify(inventory))
@@ -543,7 +593,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     let active = true
     loadFoodPreferences(userId)
       .then((preferences) => { if (active) setFoodPreferences(preferences) })
-      .catch((error) => { if (active) console.error('Food preferences could not be loaded.', error) })
+      .catch(() => { if (active) console.error('Food preferences could not be loaded.') })
     return () => { active = false }
   }, [isOnline, userId, demoMode])
 
@@ -561,7 +611,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
         setNewGroceryIds(unseenGroceryItemIds(decoratedGrocery, userId, lastSeen))
         if (!lastSeen) void markGrocerySeen(householdId, userId).catch(reportReadStateError)
       })
-      .catch((error) => { if (active) console.error('Household collaboration details could not be loaded.', error) })
+      .catch(() => { if (active) console.error('Household collaboration details could not be loaded.') })
     return () => { active = false }
   }, [isOnline, userId, householdId, cloudReady, demoMode])
 
@@ -573,7 +623,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     let active = true
     void Promise.allSettled(additions.map((mapping) => saveHouseholdFoodMapping(householdId, mapping))).then((results) => {
       if (!active) return
-      results.forEach((result) => { if (result.status === 'rejected') console.error('Legacy food icon could not be remembered.', result.reason) })
+      results.forEach((result) => { if (result.status === 'rejected') console.error('Legacy food icon could not be remembered.') })
       const saved = additions.filter((_, index) => results[index]?.status === 'fulfilled')
       setFoodMappings((current) => [...current, ...saved.filter((mapping) => !current.some((candidate) => candidate.normalizedName === mapping.normalizedName))])
       setInventory((current) => current.map((item) => resolveInventoryPresentation(item, saved)))
@@ -745,7 +795,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
           releaseSyncLease(localStorage, leaseKey, tabId.current)
         }
       })
-      if (!result.latest) return
+      if (!result.latest || revokedKitchen.current === householdId) return
       if (!result.error) {
         localStorage.removeItem(kitchenStorageKey('pending', session.user.id))
         writeStoredKitchen('cache', session.user.id, snapshot)
@@ -773,7 +823,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     return () => window.clearTimeout(timer)
   }, [inventory, grocery, stapleGroups, staples, customRecipes, mealPlan, mealPlanTemplates, cookingHistory, productMemory, storageAreas, hiddenMiseRecipeIds, householdId, cloudReady, session, isOnline, retryToken, scheduleRemoteRefresh])
 
-  useUnsavedChangesWarning(syncState !== 'saved')
+  useUnsavedChangesWarning(!accessLost && syncState !== 'saved')
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), toast.undo ? 5000 : 3200)
@@ -840,8 +890,8 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     setFoodMappings((current) => [...current.filter((candidate) => candidate.normalizedName !== mapping.normalizedName), mapping])
     setGrocery((current) => current.map((entry) => resolveGroceryPresentation(entry, [mapping])))
     if (householdId && session && !demoMode) {
-      void saveHouseholdFoodMapping(householdId, mapping).catch((error) => console.error('Food icon choice could not be remembered.', error))
-      if (!known) void recordUnknownFoodTerm(item.name).catch((error) => console.error('Unknown food trend could not be recorded.', error))
+      void saveHouseholdFoodMapping(householdId, mapping).catch(() => console.error('Food icon choice could not be remembered.'))
+      if (!known) void recordUnknownFoodTerm(item.name).catch(() => console.error('Unknown food trend could not be recorded.'))
     }
   }
 
@@ -1016,7 +1066,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
 
   async function leaveAccount() {
     if (!session || !supabase) return exitDemo()
-    if (localChangesPending.current || savingCollections.current.length) {
+    if (!accessLost && (localChangesPending.current || savingCollections.current.length)) {
       notify('Reconnect and finish saving your changes before signing out.')
       return
     }
@@ -1030,7 +1080,7 @@ function KitchenSession({ session, demoMode, exitDemo }: {
   function commitGrocery(items: GroceryItem[]) {
     setGrocery((current) => mergeGroceryItems(current, items.map((item) => ({ ...item, checked: false }))))
     if (session && !demoMode) items.filter((item) => !getFoodIntelligence(item.name)).forEach((item) => {
-      void recordUnknownFoodTerm(item.name).catch((error) => console.error('Unknown food trend could not be recorded.', error))
+      void recordUnknownFoodTerm(item.name).catch(() => console.error('Unknown food trend could not be recorded.'))
     })
     notify(`${items.length} item${items.length === 1 ? '' : 's'} added to your grocery list`)
   }
@@ -1076,8 +1126,8 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     }
     setCookingHistory((current) => recentCookingHistory([historyEntry, ...current], 100))
     if (householdId && session && !demoMode) {
-      void saveCookingHistoryEntry(householdId, historyEntry).catch((error) =>
-        console.error('Cooking history could not be synced.', error),
+      void saveCookingHistoryEntry(householdId, historyEntry).catch(() =>
+        console.error('Cooking history could not be synced.'),
       )
     }
     setCookingDraft(null)
@@ -1247,6 +1297,12 @@ function KitchenSession({ session, demoMode, exitDemo }: {
     offerUndo(`${recipe.name} deleted`, () => setCustomRecipes(previous), 'Recipe restored', ['recipes'])
   }
 
+  if (accessLost) return <div className="app-loading cloud-startup"><div role="alert">
+    <strong>You no longer have access to this kitchen</strong>
+    <small>Ask the owner for a new invite or open your available kitchen.</small>
+    <button onClick={() => window.location.reload()}>Open my kitchen</button>
+    <button onClick={leaveAccount}>Sign out</button>
+  </div></div>
   if (cloudEnabled && session && !cloudReady) return <div className="app-loading cloud-startup"><span className="brand-mark">{isOnline ? <Leaf /> : <WifiOff />}</span><div><strong>{!isOnline ? 'You are offline' : syncState === 'error' ? 'Kitchen could not load' : 'Opening your kitchen…'}</strong><small>{!isOnline ? 'Reconnect to load this kitchen on this device.' : syncState === 'error' ? 'Your connection is available, but cloud loading failed.' : 'Loading your saved ingredients.'}</small>{(!isOnline || syncState === 'error') && <button onClick={retryKitchenLoad}><RefreshCw /> Try again</button>}{(!isOnline || syncState === 'error') && <button onClick={leaveAccount}>Sign out</button>}</div></div>
 
   const metadata = session?.user.user_metadata
@@ -3929,13 +3985,41 @@ function PasswordRecoveryModal({ onClose }: { onClose: () => void }) {
     if (!supabase || password.length < 6) return
     if (password !== confirmation) { setMessage({ type: 'error', text: 'The passwords do not match.' }); return }
     setLoading(true); setMessage(null)
-    const { error } = await supabase.auth.updateUser({ password })
-    setLoading(false)
-    if (error) { setMessage({ type: 'error', text: error.message }); return }
-    setMessage({ type: 'success', text: 'Password updated. You can continue using Mise.' })
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) { setMessage({ type: 'error', text: error.message }); return }
+      setPassword('')
+      setConfirmation('')
+      setMessage({ type: 'success', text: 'Password updated.' })
+    } catch {
+      setMessage({ type: 'error', text: 'Could not update your password. Check your connection and try again.' })
+    } finally { setLoading(false) }
   }
 
-  return <Modal label="Choose a new password" onDismiss={message?.type === 'success' ? onClose : undefined}><form className="modal recovery-modal" onSubmit={submit}><div className="modal-head"><div><span className="eyebrow"><KeyRound size={12} /> Account recovery</span><h2>Choose a new password</h2></div>{message?.type === 'success' && <button type="button" onClick={onClose} aria-label="Close password recovery"><X /></button>}</div><p className="modal-intro">Use at least six characters. This will replace your previous email password.</p><label>New password<input data-initial-focus required minLength={6} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></label><label>Confirm password<input required minLength={6} type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" /></label>{message && <div className={`auth-message ${message.type}`}>{message.text}</div>}<button className="submit-button" disabled={loading || password.length < 6 || confirmation.length < 6}>{loading ? 'Updating…' : 'Update password'} <ArrowRight /></button></form></Modal>
+  if (message?.type === 'success') return <Modal label="Password updated" onDismiss={onClose}>
+    <div className="modal recovery-modal"><h2 role="status">{message.text}</h2>
+      <button className="submit-button" data-initial-focus onClick={onClose}>Continue to Mise <ArrowRight /></button>
+    </div>
+  </Modal>
+
+  return <Modal label="Choose a new password">
+    <form className="modal recovery-modal" onSubmit={submit}>
+      <h2>Choose a new password</h2>
+      <p className="modal-intro">Use at least six characters. This will replace your previous email password.</p>
+      <label>New password<input data-initial-focus required minLength={6} type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" /></label>
+      <label>Confirm password<input required minLength={6} type="password" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="new-password" /></label>
+      {message && <div role="alert" className="auth-message error">{message.text}</div>}
+      <button className="submit-button" disabled={loading || password.length < 6 || confirmation.length < 6}>{loading ? 'Updating…' : 'Update password'} <ArrowRight /></button>
+      <button type="button" className="secondary-button" disabled={loading} onClick={async () => {
+        setLoading(true)
+        try {
+          const result = await supabase?.auth.signOut({ scope: 'local' })
+          if (result?.error) throw result.error
+        } catch { setMessage({ type: 'error', text: 'Could not sign out. Check your connection and try again.' }) }
+        finally { setLoading(false) }
+      }}>Cancel and sign out</button>
+    </form>
+  </Modal>
 }
 
 function FeedbackModal({ available, onClose, onSubmit }: { available: boolean; onClose: () => void; onSubmit: (category: string, message: string) => Promise<void> }) {
