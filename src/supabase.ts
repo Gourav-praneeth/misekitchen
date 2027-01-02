@@ -133,8 +133,10 @@ export async function saveFoodPreferences(userId: string, preferences: FoodPrefe
   if (error) throw error
 }
 
+export class KitchenAccessLost extends Error {}
+
 export async function loadCloudKitchen(householdId: string) {
-  if (!supabase) return { inventory: [], grocery: [], stapleGroups: [], staples: [], recipes: [], mealPlan: [], mealPlanTemplates: [], cookingHistory: [], productMemory: [], storageAreas: defaultStorageAreas, hiddenMiseRecipeIds: [], initialized: false }
+  if (!supabase) return { inventory: [], grocery: [], stapleGroups: [], staples: [], recipes: [], mealPlan: [], mealPlanTemplates: [], cookingHistory: [], productMemory: [], storageAreas: defaultStorageAreas, hiddenMiseRecipeIds: [], name: '', initialized: false }
   const [inventoryResult, groceryResult, stapleGroupResult, stapleResult, recipeResult, mealPlanResult, templateResult, cookingHistoryResult, productMemoryResult, householdResult, storageAreaResult] = await Promise.all([
     supabase.from('inventory_items').select('*').eq('household_id', householdId).order('name'),
     supabase.from('grocery_items').select('*').eq('household_id', householdId).order('name'),
@@ -145,9 +147,10 @@ export async function loadCloudKitchen(householdId: string) {
     supabase.from('meal_plan_templates').select('*').eq('household_id', householdId).order('updated_at', { ascending: false }),
     supabase.from('cooking_history').select('*').eq('household_id', householdId).order('cooked_at', { ascending: false }).limit(100),
     supabase.from('household_products').select('*').eq('household_id', householdId).order('updated_at', { ascending: false }),
-    supabase.from('households').select('initialized,hidden_mise_recipe_ids').eq('id', householdId).single(),
+    supabase.from('households').select('name,initialized,hidden_mise_recipe_ids').eq('id', householdId).single(),
     supabase.from('household_storage_areas').select('*').eq('household_id', householdId).order('sort_order'),
   ])
+  if (householdResult.error?.code === 'PGRST116') throw new KitchenAccessLost()
   if (inventoryResult.error) throw inventoryResult.error
   if (groceryResult.error) throw groceryResult.error
   if (stapleGroupResult.error) throw stapleGroupResult.error
@@ -219,6 +222,7 @@ export async function loadCloudKitchen(householdId: string) {
       id: row.id, name: row.name, condition: row.condition, sortOrder: Number(row.sort_order), archivedAt: row.archived_at || null,
     })) as StorageArea[],
     hiddenMiseRecipeIds: (householdResult.data.hidden_mise_recipe_ids || []) as string[],
+    name: String(householdResult.data.name),
     initialized: Boolean(householdResult.data.initialized),
   }
 }

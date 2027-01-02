@@ -327,3 +327,29 @@ dialog .modal:has(> .modal-head) { padding-top: 0; }
   .storage-area-row > div:not(.storage-archive-confirm) { grid-area: 3 / 1 / auto / -1; justify-content: end; }
   .storage-area-row > div > button { width: 44px; }
 }
+
+/* Keep the active household visible before anyone edits shared data. */
+.topbar .active-kitchen-name {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--green);
+}
+@media (max-width: 760px) {
+  .topbar:has(.active-kitchen-name) { gap: 8px; }
+  .topbar .active-kitchen-name { font-size: 13px; }
+  .topbar:has(button.sync-state) .active-kitchen-name { display: none; }
+  .topbar button.sync-state:is(.offline,.error,.conflict) {
+    display: flex;
+    min-width: 44px;
+    min-height: 44px;
+    width: auto;
+    font-size: 12px;
+    justify-content: center;
+    line-height: 1.2;
+  }
+}

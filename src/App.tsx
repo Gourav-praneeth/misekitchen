@@ -1,3 +1,4 @@
+import { demoKey, readDemo, reminderStorageKey } from './sessionStorage'
 import MealTemplateEditor from './MealTemplateEditor'
 import { Dropdown, ActionMenu } from './Dropdown'
 import { ingredientColumns, matchesCategory } from './recipeDisplay'
@@ -53,7 +54,7 @@ import { saveableDiscoveredRecipe } from './savedRecipe'
 import { loadDiscoverRecipe, searchDiscoverRecipes, type DiscoverRecipe, type DiscoverRecipeDetails } from './spoonacular'
 import { normalizeFoodName, parseSmartEntry, sameFoodAndUnit } from './smartEntry'
 import type { SmartEntryItem } from './smartEntry'
-import { cloudEnabled, plannerUpgradeMessage, createHouseholdInvite, deleteCookingHistoryEntry, getHouseholdId, joinHousehold, loadActiveHouseholdInvite, loadCloudKitchen, loadFoodPreferences, loadGroceryLastSeen, loadHouseholdActivity, loadHouseholdFoodMappings, loadHouseholdMembers, loadHouseholds, loadRememberedProduct, markGrocerySeen, markHouseholdInitialized, recordUnknownFoodTerm, removeHouseholdMember, renameHousehold, revokeHouseholdInvite, saveCookingHistoryEntry, saveFoodPreferences, saveHouseholdFoodMapping, saveKitchenSnapshot, saveStorageAreas, setActiveHousehold, setMiseRecipeHidden, submitFeedback, supabase, updateHouseholdMemberRole } from './supabase'
+import { KitchenAccessLost, cloudEnabled, plannerUpgradeMessage, createHouseholdInvite, deleteCookingHistoryEntry, getHouseholdId, joinHousehold, loadActiveHouseholdInvite, loadCloudKitchen, loadFoodPreferences, loadGroceryLastSeen, loadHouseholdActivity, loadHouseholdFoodMappings, loadHouseholdMembers, loadHouseholds, loadRememberedProduct, markGrocerySeen, markHouseholdInitialized, recordUnknownFoodTerm, removeHouseholdMember, renameHousehold, revokeHouseholdInvite, saveCookingHistoryEntry, saveFoodPreferences, saveHouseholdFoodMapping, saveKitchenSnapshot, saveStorageAreas, setActiveHousehold, setMiseRecipeHidden, submitFeedback, supabase, updateHouseholdMemberRole } from './supabase'
 import { createLatestSaveQueue, shouldHydrateKitchen, withRetry } from './sync'
 import type { Category, CookingHistoryEntry, FoodGroup, FoodIntolerance, FoodPreferences, FreshnessPolicy, GroceryItem, GroceryStaple, GroceryStapleGroup, HouseholdActivity, HouseholdFoodMapping, HouseholdInvite, HouseholdMember, HouseholdProduct, HouseholdSummary, InventoryItem, MealPlanEntry, MealPlanTemplate, MealSlot, Recipe, StorageArea, StorageCondition } from './types'
 import { CategoryPicker } from './CategoryPicker'
@@ -132,6 +133,39 @@ function useUnsavedChangesWarning(enabled: boolean) {
 }
 
 function App() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [authReady, setAuthReady] = useState(!cloudEnabled)
+  const [demoMode, setDemoMode] = useState(false)
+  const [recoveryUser, setRecoveryUser] = useState<string>()
+
+  useEffect(() => {
+    if (!supabase) return
+    // INITIAL_SESSION and subsequent changes come from one ordered subscription.
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next)
+      if (next) setDemoMode(false)
+      if (!next || event === 'PASSWORD_RECOVERY') setRecoveryUser(next?.user.id)
+      setAuthReady(true)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  if (cloudEnabled && !authReady) return <div className="app-loading"><span className="brand-mark"><Leaf /></span><strong>Opening your kitchen…</strong></div>
+  if (cloudEnabled && !session && !demoMode) return <AuthScreen onDemo={() => setDemoMode(true)} />
+  return <>
+    <KitchenSession key={session?.user.id ?? 'local'} session={session} demoMode={demoMode}
+      exitDemo={() => setDemoMode(false)} />
+    {session && recoveryUser === session.user.id && <PasswordRecoveryModal onClose={() => setRecoveryUser(undefined)} />}
+  </>
+}
+
+// Remount on account changes, but preserve unfinished work across token refreshes.
+function KitchenSession({ session, demoMode, exitDemo }: {
+  session: Session | null
+  demoMode: boolean
+  exitDemo: () => void
+}) {
+  const reminderKey = reminderStorageKey(session?.user.id, cloudEnabled)
   const [view, setView] = useState<View>('home')
   useEffect(() => { window.scrollTo(0, 0) }, [view])
   const [entry, setEntry] = useState<KitchenEntry & { key: number }>({ key: 0 })
@@ -150,47 +184,47 @@ function App() {
 
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem('mise-inventory-v1') || '') || seedInventory
+      const stored = JSON.parse(readDemo('mise-inventory-v1', cloudEnabled, !!session) || '') || (session ? [] : seedInventory)
       return collapseInventoryPresence(normalizeLegacyInventory(stored).items.map((item) => withExpirationDate(item)))
-    } catch { return seedInventory.map((item) => withExpirationDate(item)) }
+    } catch { return session ? [] : seedInventory.map((item) => withExpirationDate(item)) }
   })
   const [grocery, setGrocery] = useState<GroceryItem[]>(() => {
-    try { return normalizeLegacyGrocery(JSON.parse(localStorage.getItem('mise-grocery-v1') || '') || []).items } catch { return [] }
+    try { return normalizeLegacyGrocery(JSON.parse(readDemo('mise-grocery-v1', cloudEnabled, !!session) || '') || []).items } catch { return [] }
   })
   const groceryRef = useRef(grocery)
   const [stapleGroups, setStapleGroups] = useState<GroceryStapleGroup[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-staple-groups-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-staple-groups-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [staples, setStaples] = useState<GroceryStaple[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-staples-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-staples-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [customRecipes, setCustomRecipes] = useState<Recipe[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-recipes-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-recipes-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [foodPreferences, setFoodPreferences] = useState<FoodPreferences>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-food-preferences-v1') || '') || emptyFoodPreferences } catch { return emptyFoodPreferences }
+    try { return JSON.parse(readDemo('mise-food-preferences-v1', cloudEnabled, !!session) || '') || emptyFoodPreferences } catch { return emptyFoodPreferences }
   })
   const [mealReminderPreferences, setMealReminderPreferences] = useState<MealReminderPreferences>(() => {
-    try { return normalizeMealReminderPreferences(JSON.parse(localStorage.getItem('mise-meal-reminders-v1') || 'null')) } catch { return defaultMealReminderPreferences }
+    try { return normalizeMealReminderPreferences(JSON.parse(localStorage.getItem(reminderKey) || 'null')) } catch { return defaultMealReminderPreferences }
   })
   const [clock, setClock] = useState(() => new Date())
   const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-meal-plan-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-meal-plan-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [mealPlanTemplates, setMealPlanTemplates] = useState<MealPlanTemplate[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-meal-plan-templates-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-meal-plan-templates-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [cookingHistory, setCookingHistory] = useState<CookingHistoryEntry[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-cooking-history-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-cooking-history-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [hiddenMiseRecipeIds, setHiddenMiseRecipeIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-hidden-recipes-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-hidden-recipes-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [productMemory, setProductMemory] = useState<HouseholdProduct[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-product-memory-v1') || '') || [] } catch { return [] }
+    try { return JSON.parse(readDemo('mise-product-memory-v1', cloudEnabled, !!session) || '') || [] } catch { return [] }
   })
   const [storageAreas, setStorageAreas] = useState<StorageArea[]>(() => {
-    try { return JSON.parse(localStorage.getItem('mise-storage-areas-v1') || '') || defaultStorageAreas } catch { return defaultStorageAreas }
+    try { return JSON.parse(readDemo('mise-storage-areas-v1', cloudEnabled, !!session) || '') || defaultStorageAreas } catch { return defaultStorageAreas }
   })
   const [foodMappings, setFoodMappings] = useState<HouseholdFoodMapping[]>([])
   const [foodMappingsReady, setFoodMappingsReady] = useState(false)
@@ -211,26 +245,15 @@ function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const [groceryReview, setGroceryReview] = useState<GroceryReviewRequest | null>(null)
   const [cookingDraft, setCookingDraft] = useState<CookingDraft | null>(null)
-  const [session, setSession] = useState<Session | null>(null)
   const [importing,showImport]=useState<{scope:string;recipe?:Recipe}|null>(null)
-  const recipeDraftOwner = session?.user.id
-  const [authReady, setAuthReady] = useState(!cloudEnabled)
-  const [demoMode, setDemoMode] = useState(false)
   const [householdId, setHouseholdId] = useState<string | null>(null)
+  const [kitchenName, setKitchenName] = useState('')
   const [cloudReady, setCloudReady] = useState(false)
   const cloudReadyRef = useRef(cloudReady)
   const [syncState, setSyncState] = useState<SyncState>('saved')
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
   const [retryToken, setRetryToken] = useState(0)
   const [loadRetryToken, setLoadRetryToken] = useState(0)
-  const [passwordRecoveryOpen, setPasswordRecoveryOpen] = useState(false)
-  const starterInventory = useRef(inventory)
-  const starterGrocery = useRef(grocery)
-  const starterStapleGroups = useRef(stapleGroups)
-  const starterStaples = useRef(staples)
-  const starterRecipes = useRef(customRecipes)
-  const starterMealPlan = useRef(mealPlan)
-  const starterMealPlanTemplates = useRef(mealPlanTemplates)
   const savingCollections = useRef<KitchenCollection[]>([])
   const saveQueue = useRef(createLatestSaveQueue())
   const tabId = useRef(crypto.randomUUID())
@@ -277,6 +300,7 @@ function App() {
       applyingRemoteSnapshot.current = true
       syncBaseline.current = kitchenFingerprints(shared)
       syncBaselineSnapshot.current = shared
+      setKitchenName(cloud.name)
       setInventory(nextInventory)
       setGrocery(nextGrocery)
       setStapleGroups(cloud.stapleGroups)
@@ -294,7 +318,13 @@ function App() {
       writeStoredKitchen('cache', session.user.id, snapshot)
       setSyncState('saved')
     } catch (error) {
-      console.error('Household changes could not be reconciled.', error)
+      if (request === remoteRefreshRequest.current && error instanceof KitchenAccessLost) {
+        localStorage.removeItem(kitchenStorageKey('cache', session.user.id))
+        setCloudReady(false)
+        setSyncState('error')
+        setHouseholdId(null)
+        return
+      }
       if (request === remoteRefreshRequest.current && !localChangesPending.current && !syncConflict.current) {
         setSyncState(navigator.onLine ? 'error' : 'offline')
       }
@@ -308,28 +338,6 @@ function App() {
       void reconcileRemoteKitchen()
     }, 180)
   }, [reconcileRemoteKitchen])
-
-  useEffect(() => {
-    if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthReady(true) })
-    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession)
-      if (nextSession) setDemoMode(false)
-      else {
-        setRecipeEditor(null)
-        setHouseholdId(null)
-        setCloudReady(false)
-        syncBaseline.current = {}
-        syncBaselineSnapshot.current = null
-        setProductMemory([])
-        setFoodMappings([])
-        setFoodMappingsReady(false)
-      }
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryOpen(true)
-      setAuthReady(true)
-    })
-    return () => data.subscription.unsubscribe()
-  }, [])
 
   useEffect(() => {
     function online() { setIsOnline(true); setRetryToken((value) => value + 1) }
@@ -351,13 +359,14 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!authReady || !window.location.href.endsWith('#')) return
+    if (!window.location.href.endsWith('#')) return
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
-  }, [authReady])
+  }, [])
 
   // A refreshed token for the same user must not unmount open forms or scanners.
   const scope=JSON.stringify([session?.user.id,householdId,demoMode])
   const userId = session?.user.id
+  const recipeDraftOwner = userId ? scope : undefined
   useEffect(() => {
     if (!userId || demoMode) return
     if (!shouldHydrateKitchen(isOnline, cloudReadyRef.current)) return
@@ -399,6 +408,7 @@ function App() {
         syncRevision.current = Date.now()
         syncConflict.current = false
         setHouseholdId(id)
+        setKitchenName(cloud.name)
         setStorageAreas(cloud.storageAreas)
         const normalizedCloud: CollaborativeKitchenSnapshot = {
           inventory: normalizeLegacyInventory(cloud.inventory).items,
@@ -442,24 +452,12 @@ function App() {
           setProductMemory(pending.productMemory || cloud.productMemory)
           setStorageAreas(pending.storageAreas || cloud.storageAreas)
           setHiddenMiseRecipeIds(pending.hiddenMiseRecipeIds || [])
-        } else if (!cloud.initialized) {
-          const initialInventory = starterInventory.current.length ? starterInventory.current : seedInventory.map((item) => withExpirationDate(item))
-          setInventory(collapseInventoryPresence(initialInventory))
-          setCustomRecipes(starterRecipes.current)
-          setMealPlan(starterMealPlan.current)
-          setMealPlanTemplates(starterMealPlanTemplates.current)
-          setCookingHistory([])
-          setProductMemory(cloud.productMemory)
-          setStorageAreas(cloud.storageAreas)
-          setHiddenMiseRecipeIds([])
-          setStapleGroups(starterStapleGroups.current)
-          setStaples(starterStaples.current)
-          const initialShared: CollaborativeKitchenSnapshot = { inventory: initialInventory, grocery: starterGrocery.current, stapleGroups: starterStapleGroups.current, staples: starterStaples.current, recipes: starterRecipes.current, mealPlan: starterMealPlan.current, mealPlanTemplates: starterMealPlanTemplates.current }
-          await saveKitchenSnapshot(id, initialShared)
-          syncBaselineSnapshot.current = initialShared
-          syncBaseline.current = kitchenFingerprints(initialShared)
-          await markHouseholdInitialized(id)
         } else {
+          // New accounts start with their own rows, never a device's demo or another user's data.
+          if (!cloud.initialized) {
+            await markHouseholdInitialized(id)
+            if (!active) return
+          }
           const legacyInventory = normalizeLegacyInventory(cloud.inventory)
           const legacyGrocery = normalizeLegacyGrocery(cloud.grocery)
           setInventory(collapseInventoryPresence(normalizedCloud.inventory))
@@ -491,8 +489,8 @@ function App() {
           setSyncState(pending?.householdId === id ? 'syncing' : 'saved')
           if (pendingForcedCollections(forcedCollectionVersions.current).length) window.setTimeout(() => setRetryToken((value) => value + 1), 0)
         }, 0)
-      } catch (error) {
-        console.error(error)
+      } catch {
+        console.error('Kitchen could not be loaded.')
         if (active) setSyncState(navigator.onLine ? 'error' : 'offline')
       }
     }
@@ -501,43 +499,43 @@ function App() {
   }, [userId, demoMode, isOnline, loadRetryToken])
 
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-inventory-v1', JSON.stringify(inventory))
+    if (!session) localStorage.setItem(demoKey('mise-inventory-v1', cloudEnabled), JSON.stringify(inventory))
   }, [inventory, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-grocery-v1', JSON.stringify(grocery))
+    if (!session) localStorage.setItem(demoKey('mise-grocery-v1', cloudEnabled), JSON.stringify(grocery))
   }, [grocery, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-staple-groups-v1', JSON.stringify(stapleGroups))
+    if (!session) localStorage.setItem(demoKey('mise-staple-groups-v1', cloudEnabled), JSON.stringify(stapleGroups))
   }, [stapleGroups, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-staples-v1', JSON.stringify(staples))
+    if (!session) localStorage.setItem(demoKey('mise-staples-v1', cloudEnabled), JSON.stringify(staples))
   }, [staples, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-recipes-v1', JSON.stringify(customRecipes))
+    if (!session) localStorage.setItem(demoKey('mise-recipes-v1', cloudEnabled), JSON.stringify(customRecipes))
   }, [customRecipes, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-food-preferences-v1', JSON.stringify(foodPreferences))
+    if (!session) localStorage.setItem(demoKey('mise-food-preferences-v1', cloudEnabled), JSON.stringify(foodPreferences))
   }, [foodPreferences, session, demoMode])
   useEffect(() => {
-    localStorage.setItem('mise-meal-reminders-v1', JSON.stringify(mealReminderPreferences))
-  }, [mealReminderPreferences])
+    localStorage.setItem(reminderKey, JSON.stringify(mealReminderPreferences))
+  }, [mealReminderPreferences, reminderKey])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-meal-plan-v1', JSON.stringify(mealPlan))
+    if (!session) localStorage.setItem(demoKey('mise-meal-plan-v1', cloudEnabled), JSON.stringify(mealPlan))
   }, [mealPlan, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-meal-plan-templates-v1', JSON.stringify(mealPlanTemplates))
+    if (!session) localStorage.setItem(demoKey('mise-meal-plan-templates-v1', cloudEnabled), JSON.stringify(mealPlanTemplates))
   }, [mealPlanTemplates, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-cooking-history-v1', JSON.stringify(cookingHistory))
+    if (!session) localStorage.setItem(demoKey('mise-cooking-history-v1', cloudEnabled), JSON.stringify(cookingHistory))
   }, [cookingHistory, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-hidden-recipes-v1', JSON.stringify(hiddenMiseRecipeIds))
+    if (!session) localStorage.setItem(demoKey('mise-hidden-recipes-v1', cloudEnabled), JSON.stringify(hiddenMiseRecipeIds))
   }, [hiddenMiseRecipeIds, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-product-memory-v1', JSON.stringify(productMemory))
+    if (!session) localStorage.setItem(demoKey('mise-product-memory-v1', cloudEnabled), JSON.stringify(productMemory))
   }, [productMemory, session, demoMode])
   useEffect(() => {
-    if (!session || demoMode) localStorage.setItem('mise-storage-areas-v1', JSON.stringify(storageAreas))
+    if (!session) localStorage.setItem(demoKey('mise-storage-areas-v1', cloudEnabled), JSON.stringify(storageAreas))
   }, [storageAreas, session, demoMode])
 
   useEffect(() => {
@@ -607,7 +605,14 @@ function App() {
       else scheduleRemoteRefresh()
     })
     channel.subscribe()
+    // Realtime events can be missed while the phone suspends a background tab.
+    function resume() {
+      if (!document.hidden && navigator.onLine && !syncConflict.current) scheduleRemoteRefresh()
+    }
+    document.addEventListener('visibilitychange', resume)
     return () => {
+      document.removeEventListener('visibilitychange', resume)
+      if (remoteRefreshTimer.current !== null) window.clearTimeout(remoteRefreshTimer.current)
       remoteRefreshRequest.current += 1
       void client.removeChannel(channel)
     }
@@ -754,7 +759,7 @@ function App() {
         remoteRefreshPending.current = false
         scheduleRemoteRefresh()
       } else {
-        console.error(result.error instanceof Error ? result.error.message : String(result.error))
+        console.error('Kitchen save failed.')
         if (String(result.error).includes(plannerUpgradeMessage)) {
           setSyncState('error')
           notify(plannerUpgradeMessage)
@@ -852,6 +857,11 @@ function App() {
       return
     }
     if (!navigator.onLine) { setSyncState('offline'); notify('You are still offline. Mise will retry when you reconnect.'); return }
+    if (isOnline && !localChangesPending.current) {
+      setSyncState('syncing')
+      scheduleRemoteRefresh()
+      return
+    }
     setIsOnline(true)
     setSyncState('syncing')
     setRetryToken((value) => value + 1)
@@ -1005,11 +1015,16 @@ function App() {
   }
 
   async function leaveAccount() {
-    if (session && supabase) await supabase.auth.signOut()
-    else setDemoMode(false)
-    setRecipeEditor(null)
-    setHouseholdId(null)
-    setCloudReady(false)
+    if (!session || !supabase) return exitDemo()
+    if (localChangesPending.current || savingCollections.current.length) {
+      notify('Reconnect and finish saving your changes before signing out.')
+      return
+    }
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (!error) return
+    } catch { /* Keep the current kitchen visible if sign-out failed. */ }
+    notify('Could not sign out. Check your connection and try again.')
   }
 
   function commitGrocery(items: GroceryItem[]) {
@@ -1232,9 +1247,7 @@ function App() {
     offerUndo(`${recipe.name} deleted`, () => setCustomRecipes(previous), 'Recipe restored', ['recipes'])
   }
 
-  if (cloudEnabled && !authReady) return <div className="app-loading"><span className="brand-mark"><Leaf /></span><strong>Opening your kitchen…</strong></div>
-  if (cloudEnabled && !session && !demoMode) return <AuthScreen onDemo={() => setDemoMode(true)} />
-  if (cloudEnabled && session && !cloudReady) return <div className="app-loading cloud-startup"><span className="brand-mark">{isOnline ? <Leaf /> : <WifiOff />}</span><div><strong>{!isOnline ? 'You are offline' : syncState === 'error' ? 'Kitchen could not load' : 'Opening your kitchen…'}</strong><small>{!isOnline ? 'Reconnect to load this kitchen on this device.' : syncState === 'error' ? 'Your connection is available, but cloud loading failed.' : 'Loading your saved ingredients.'}</small>{(!isOnline || syncState === 'error') && <button onClick={retryKitchenLoad}><RefreshCw /> Try again</button>}</div></div>
+  if (cloudEnabled && session && !cloudReady) return <div className="app-loading cloud-startup"><span className="brand-mark">{isOnline ? <Leaf /> : <WifiOff />}</span><div><strong>{!isOnline ? 'You are offline' : syncState === 'error' ? 'Kitchen could not load' : 'Opening your kitchen…'}</strong><small>{!isOnline ? 'Reconnect to load this kitchen on this device.' : syncState === 'error' ? 'Your connection is available, but cloud loading failed.' : 'Loading your saved ingredients.'}</small>{(!isOnline || syncState === 'error') && <button onClick={retryKitchenLoad}><RefreshCw /> Try again</button>}{(!isOnline || syncState === 'error') && <button onClick={leaveAccount}>Sign out</button>}</div></div>
 
   const metadata = session?.user.user_metadata
   const displayName = [metadata?.display_name, metadata?.full_name, metadata?.name, metadata?.given_name]
@@ -1268,6 +1281,7 @@ function App() {
       <main>
         <header className="topbar">
           <button className="mobile-brand" onClick={() => setView('home')} aria-label="Go to overview"><Leaf size={18} /> Mise</button>
+          {session && kitchenName && <span className="active-kitchen-name" title={kitchenName}>{kitchenName}</span>}
           <button className="search-button" ref={searchButton} onClick={() => openKitchen({ search: true })}
             aria-label="Search your kitchen" aria-keyshortcuts="Meta+k Control+k">
             <Search size={17} /><span>Search your kitchen</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
@@ -1309,7 +1323,6 @@ function App() {
       {smartOpen && <SmartAdd inventory={inventory} storageAreas={storageAreas} onClose={() => setSmartOpen(false)} onScanBarcode={() => { setSmartOpen(false); setBarcodeOpen(true) }} onAdd={addSmartItems} />}
       {barcodeOpen && <BarcodeScanner inventory={inventory} storageAreas={storageAreas} rememberedProducts={productMemory} householdId={householdId} accessToken={session?.access_token || ''} isOnline={isOnline} onClose={() => setBarcodeOpen(false)} onAdd={(rawItems) => { const items = rawItems.map(applyFoodMapping); items.forEach(rememberIngredient); const before = inventory; const beforeMemory = productMemory; const result = mergeInventoryItems(inventory, items); setProductMemory((current) => rememberHouseholdProducts(current, items)); setInventory(result.items); setBarcodeOpen(false); offerUndo(`${barcodeBatchLabel(items.length)} saved to your kitchen`, () => { setInventory(before); setProductMemory(beforeMemory) }, 'Barcode scan undone', ['inventory']) }} />}
       {feedbackOpen && <FeedbackModal available={!!session && !!householdId} onClose={() => setFeedbackOpen(false)} onSubmit={sendFeedback} />}
-      {passwordRecoveryOpen && <PasswordRecoveryModal onClose={() => setPasswordRecoveryOpen(false)} />}
       {editingItem && <AddFood initialItem={editingItem} storageAreas={storageAreas} onCreateStorageArea={createStorageArea} onClose={() => setEditingItem(null)} onAdd={(item) => { rememberIngredient(item); setInventory((current) => current.map((entry) => entry.id === item.id ? item : entry)); setEditingItem(null); notify(`${item.name} updated`) }} />}
       {importing?.scope===scope && <RecipeImport key={scope+(importing.recipe?.id||'new')} scope={scope} editing={importing.recipe} kitchen={householdId} demo={demoMode||!cloudEnabled} token={session?.access_token||''} recipes={recipeMatches} close={()=>showImport(null)} save={saveCustomRecipe} open={setSelectedRecipe}/>}
       {recipeEditor && recipeEditor.owner === recipeDraftOwner && <RecipeEditor key={recipeDraftKey(recipeDraftOwner, recipeEditor.recipe?.id || recipeEditor.seed)} draftKey={recipeDraftKey(recipeDraftOwner, recipeEditor.recipe?.id || recipeEditor.seed)} inventory={inventory.map((item) => ({ ...item, unit: getFoodIntelligence(item.name)?.profile.defaultUnit || 'item' }))} seed={recipeEditor.seed} initialRecipe={recipeEditor.recipe} onClose={() => setRecipeEditor(null)} onSave={saveCustomRecipe} />}
@@ -3343,7 +3356,7 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
   const provider = session?.user.app_metadata.provider === 'google' ? 'Google' : 'Email and password'
   const activeHousehold = households.find((household) => household.id === householdId)
   const syncCopy: Record<SyncState, string> = {
-    saved: 'Everything is safely stored in your cloud kitchen.',
+    saved: 'Your latest kitchen changes are saved.',
     syncing: 'Your latest changes are being saved now.',
     error: 'Your changes are safe on this device and waiting to sync.',
     offline: 'You can keep working. Changes will sync when you reconnect.',
