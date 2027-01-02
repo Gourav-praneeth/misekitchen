@@ -3414,6 +3414,19 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
   const [kitchenName, setKitchenName] = useState('')
   const [joinCode, setJoinCode] = useState('')
   const [invite, setInvite] = useState<HouseholdInvite | null>(null)
+  useEffect(() => {
+    if (!invite) return
+    const expires = Date.parse(invite.expiresAt)
+    const expire = () => {
+      if (!(expires > Date.now())) setInvite(current => current === invite ? null : current)
+    }
+    const timer = window.setTimeout(expire, Math.max(0, expires - Date.now()) + 1)
+    document.addEventListener('visibilitychange', expire)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', expire)
+    }
+  }, [invite])
   const [activity, setActivity] = useState<HouseholdActivity[]>([])
   const [termsOpen, setTermsOpen] = useState(false)
   const [working, setWorking] = useState<'name' | 'password' | 'preferences' | 'household' | 'invite' | 'revoke' | 'join' | 'switch' | 'member' | 'activity' | null>(null)
@@ -3529,6 +3542,11 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
 
   async function copyInvite() {
     if (!invite) return
+    if (!(Date.parse(invite.expiresAt) > Date.now())) {
+      setInvite(null)
+      setMessage({ type: 'error', text: 'This invite expired. Create a new code.' })
+      return
+    }
     try { await navigator.clipboard.writeText(invite.code); setMessage({ type: 'success', text: 'Invite code copied.' }) }
     catch { setMessage({ type: 'error', text: 'Copying failed. Select the code and copy it manually.' }) }
   }
@@ -3539,7 +3557,9 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
     try {
       await revokeHouseholdInvite(householdId)
       setInvite(null)
-      setActivity(await loadHouseholdActivity(householdId))
+      void loadHouseholdActivity(householdId).then(setActivity).catch(() => {
+        // A failed activity refresh does not undo the completed change.
+      })
       setMessage({ type: 'success', text: 'Invite code revoked. It can no longer be used.' })
     } catch (error) { setMessage({ type: 'error', text: errorMessage(error, 'Invite code could not be revoked.') }) }
     finally { setWorking(null) }
@@ -3551,20 +3571,27 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
     try {
       await updateHouseholdMemberRole(householdId, member.userId, role)
       setMembers((current) => current.map((candidate) => candidate.userId === member.userId ? { ...candidate, role } : candidate))
-      setActivity(await loadHouseholdActivity(householdId))
+      void loadHouseholdActivity(householdId).then(setActivity).catch(() => {
+        // A failed activity refresh does not undo the completed change.
+      })
       setMessage({ type: 'success', text: `${member.displayName} is now a kitchen ${role}.` })
     } catch (error) { setMessage({ type: 'error', text: errorMessage(error, 'Member role could not be updated.') }) }
     finally { setWorking(null) }
   }
 
   async function removeMember(member: HouseholdMember) {
-    if (!householdId || !window.confirm(`Remove ${member.displayName} from this kitchen? Their account and personal kitchen will not be deleted.`)) return
+    if (!householdId || !window.confirm(`Remove ${member.displayName} from this kitchen? This also revokes outstanding invite codes. Their personal kitchen and account stay intact.`)) return
     setWorking('member'); setMessage(null)
     try {
+      // Older databases do not yet revoke invitations within member removal.
+      await revokeHouseholdInvite(householdId)
+      setInvite(null)
       await removeHouseholdMember(householdId, member.userId)
       setMembers((current) => current.filter((candidate) => candidate.userId !== member.userId))
       setHouseholds((current) => current.map((household) => household.id === householdId ? { ...household, memberCount: Math.max(1, household.memberCount - 1) } : household))
-      setActivity(await loadHouseholdActivity(householdId))
+      void loadHouseholdActivity(householdId).then(setActivity).catch(() => {
+        // A failed activity refresh does not undo the completed change.
+      })
       setMessage({ type: 'success', text: `${member.displayName} was removed from this kitchen.` })
     } catch (error) { setMessage({ type: 'error', text: errorMessage(error, 'Member could not be removed.') }) }
     finally { setWorking(null) }
@@ -3628,10 +3655,10 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
           <div className="shared-kitchen-main">
             {households.length > 1 && <label>Active kitchen<Dropdown value={householdId} disabled={working === 'switch' || syncState !== 'saved'} onValueChange={choice => switchKitchen(choice)}>{households.map((household) => <option value={household.id} key={household.id}>{household.name} · {household.memberCount} member{household.memberCount === 1 ? '' : 's'}</option>)}</Dropdown></label>}
             {activeHousehold?.role === 'owner' ? <form className="kitchen-name-form" onSubmit={saveKitchenName}><label>Kitchen name<input value={kitchenName} maxLength={40} onChange={(event) => setKitchenName(event.target.value)} /></label><button className="secondary-button" disabled={working === 'household' || kitchenName.trim() === activeHousehold.name}>{working === 'household' ? 'Saving…' : 'Rename kitchen'}</button></form> : <div className="active-kitchen-name"><House /><div><strong>{activeHousehold?.name || 'Shared kitchen'}</strong><small>You joined as a member.</small></div></div>}
-            <div className="household-members"><span>Members</span>{members.map((member) => <div key={member.userId}><em>{member.displayName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</em><p><strong>{member.displayName}{member.userId === session.user.id ? ' · You' : ''}</strong><small>{member.role === 'owner' ? 'Kitchen owner' : 'Member'}</small></p>{activeHousehold?.role === 'owner' && member.userId !== session.user.id && <div className="member-actions"><Dropdown aria-label={`Role for ${member.displayName}`} value={member.role} disabled={working === 'member'} onValueChange={choice => void changeMemberRole(member, choice as HouseholdMember['role'])}><option value="member">Member</option><option value="owner">Owner</option></Dropdown><button type="button" className="icon-button delete" disabled={working === 'member' || member.role === 'owner'} onClick={() => void removeMember(member)} aria-label={`Remove ${member.displayName}`} title={member.role === 'owner' ? 'Change this owner to a member before removing them' : 'Remove member'}><Trash2 /></button></div>}</div>)}</div>
+            <div className="household-members"><span>Members</span>{members.map((member) => <div key={member.userId}><em>{member.displayName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</em><p><strong>{member.displayName}{member.userId === session.user.id ? ' · You' : ''}</strong><small>{member.role === 'owner' ? 'Kitchen owner' : 'Member'}</small></p>{activeHousehold?.role === 'owner' && member.userId !== session.user.id && <div className="member-actions"><Dropdown aria-label={`Role for ${member.displayName}`} value={member.role} disabled={working === 'member'} onValueChange={choice => void changeMemberRole(member, choice as HouseholdMember['role'])}><option value="member">Member</option><option value="owner">Owner</option></Dropdown><button type="button" className="icon-button delete" disabled={working === 'member' || working === 'invite' || working === 'revoke' || member.role === 'owner'} onClick={() => void removeMember(member)} aria-label={`Remove ${member.displayName}`} title={member.role === 'owner' ? 'Change this owner to a member before removing them' : 'Remove member'}><Trash2 /></button></div>}</div>)}</div>
           </div>
           <div className="shared-kitchen-actions">
-            {activeHousehold?.role === 'owner' && <section><UserPlus /><h3>Invite someone</h3><p>Create a private code they can enter in their Mise settings. Codes expire after seven days.</p>{invite ? <div className="invite-code"><strong>{invite.code}</strong><button onClick={copyInvite} aria-label="Copy invite code"><Copy /></button><small>Expires {new Date(invite.expiresAt).toLocaleDateString()} · {invite.useCount}/{invite.maxUses} uses</small><button className="revoke-invite" onClick={() => void revokeInvite()} disabled={working === 'revoke'}><X /> {working === 'revoke' ? 'Revoking…' : 'Revoke code'}</button></div> : <button className="secondary-button" onClick={makeInvite} disabled={working === 'invite'}>{working === 'invite' ? 'Creating…' : 'Create invite code'}</button>}</section>}
+            {activeHousehold?.role === 'owner' && <section><UserPlus /><h3>Invite someone</h3><p>Create a private code they can enter in their Mise settings. Codes expire after seven days.</p>{invite ? <div className="invite-code"><strong>{invite.code}</strong><button onClick={copyInvite} aria-label="Copy invite code"><Copy /></button><small>Expires {new Date(invite.expiresAt).toLocaleDateString()} · {invite.useCount}/{invite.maxUses} uses</small><button className="revoke-invite" onClick={() => void revokeInvite()} disabled={working === 'revoke' || working === 'member'}><X /> {working === 'revoke' ? 'Revoking…' : 'Revoke code'}</button></div> : <button className="secondary-button" onClick={makeInvite} disabled={working === 'invite' || working === 'member'}>{working === 'invite' ? 'Creating…' : 'Create invite code'}</button>}</section>}
             <form onSubmit={joinKitchen}><House /><h3>Join another kitchen</h3><p>Your personal kitchen stays available, and you can switch back at any time.</p><label>Invite code<input value={joinCode} maxLength={10} autoCapitalize="characters" onChange={(event) => setJoinCode(normalizeInviteCode(event.target.value))} placeholder="10-character code" /></label><button className="secondary-button" disabled={working === 'join' || !inviteCodeIsValid(joinCode) || syncState !== 'saved'}>{working === 'join' ? 'Joining…' : 'Join kitchen'}</button></form>
           </div>
           <section className="household-activity"><div><span>Recent activity</span><button type="button" onClick={() => void refreshActivity()} disabled={working === 'activity'}><RefreshCw /> {working === 'activity' ? 'Refreshing…' : 'Refresh'}</button></div>{activity.length ? <ol>{activity.slice(0, 15).map((entry) => <li key={entry.id}><em>{entry.actorName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</em><p><strong>{entry.actorName}</strong> {entry.description.toLowerCase()}<small>{new Date(entry.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></p></li>)}</ol> : <p>No shared-kitchen changes yet.</p>}</section>

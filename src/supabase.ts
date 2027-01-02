@@ -92,7 +92,7 @@ export async function loadHouseholdActivity(householdId: string): Promise<Househ
   return (data || []).map((row: Record<string, unknown>) => ({
     id: String(row.id), actorUserId: row.actor_user_id ? String(row.actor_user_id) : null,
     actorName: String(row.actor_name || 'Mise'), action: String(row.action), entityType: String(row.entity_type),
-    entityId: row.entity_id ? String(row.entity_id) : null, description: String(row.description), createdAt: String(row.created_at),
+    entityId: row.entity_type !== 'invite' && row.entity_id ? String(row.entity_id) : null, description: String(row.description), createdAt: String(row.created_at),
   }))
 }
 
