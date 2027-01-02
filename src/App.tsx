@@ -3583,10 +3583,9 @@ function SettingsPage({ session, householdId, displayName, preferences, reminder
     if (!householdId || !window.confirm(`Remove ${member.displayName} from this kitchen? This also revokes outstanding invite codes. Their personal kitchen and account stay intact.`)) return
     setWorking('member'); setMessage(null)
     try {
-      // Older databases do not yet revoke invitations within member removal.
-      await revokeHouseholdInvite(householdId)
-      setInvite(null)
+      // The database retires outstanding invites atomically with removal.
       await removeHouseholdMember(householdId, member.userId)
+      setInvite(null)
       setMembers((current) => current.filter((candidate) => candidate.userId !== member.userId))
       setHouseholds((current) => current.map((household) => household.id === householdId ? { ...household, memberCount: Math.max(1, household.memberCount - 1) } : household))
       void loadHouseholdActivity(householdId).then(setActivity).catch(() => {

@@ -29,8 +29,11 @@ set local request.jwt.claim.sub = :'owner_id';
 select invite_code as valid from public.create_household_invite(:'kitchen') \gset
 set local request.jwt.claim.sub = :'guest_id';
 select public.join_household_by_code(:'valid');
+set local test.valid = :'valid';
 do $$
 begin
+  assert not exists(select from public.household_activity
+    where household_id=current_setting('test.kitchen')::uuid and entity_type='invite' and entity_id is not null);
   assert exists(select from public.grocery_items where household_id=current_setting('test.kitchen')::uuid);
   assert not exists(select from public.profiles where id=current_setting('test.owner')::uuid);
 end $$;
@@ -42,5 +45,11 @@ begin
   assert not exists(select from public.grocery_items where household_id=current_setting('test.kitchen')::uuid);
   update public.grocery_items set checked=true where household_id=current_setting('test.kitchen')::uuid;
   assert not found;
+  begin
+    perform public.join_household_by_code(current_setting('test.valid'));
+    raise exception 'Expected previous invitation to be invalid after member removal';
+  exception when raise_exception then
+    if sqlerrm not like '%invalid or expired%' then raise; end if;
+  end;
 end $$;
 rollback;
